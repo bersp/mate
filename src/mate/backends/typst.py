@@ -473,13 +473,12 @@ def _typst_gradient(grad: Gradient, opacity: float) -> str:
     """Emit a Typst ``gradient.linear``/``gradient.radial`` for ``grad``.
 
     ``opacity`` is applied per stop; a Typst gradient carries no
-    transparency of its own. A stop with an explicit position becomes
-    ``(colour, N%)``; a positionless stop is emitted bare for even spacing.
+    transparency of its own. Each stop becomes ``(colour, N%)``.
     """
     stops = []
     for hex_color, pos in grad.stops:
         c = _transparentize(f'rgb("{hex_color}")', opacity)
-        stops.append(c if pos is None else f"({c}, {pos * 100}%)")
+        stops.append(f"({c}, {pos * 100}%)")
     body = ", ".join(stops)
     if grad.kind == "linear":
         angle = f", angle: {grad.angle}deg" if grad.angle else ""
