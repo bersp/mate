@@ -557,13 +557,19 @@ class PresentationTemplateBase:
     def _resolve_overwrites(self) -> None:
         """Place each overwrite body in its target bbox and hide what it replaces.
 
-        Runs after regions are arranged, so the targets' positions are baked.
+        A body replaces its targets and every earlier overwrite body sharing a
+        target with it. Runs after regions are arranged, so the targets'
+        positions are baked.
         """
-        for group, targets, anchor, step in self._overwrites:
+        for i, (group, targets, anchor, step) in enumerate(self._overwrites):
             group.set_anchor(anchor)
             group.move_to(bbox_anchor_point(union_bbox(targets), anchor))
             for target in targets:
                 self.current_slide.replaced.append((step, target))
+            target_ids = {id(target) for target in targets}
+            for earlier, earlier_targets, _, _ in self._overwrites[:i]:
+                if any(id(target) in target_ids for target in earlier_targets):
+                    self.current_slide.replaced.append((step, earlier))
         self._overwrites = []
 
     def _resolve_alternates(self) -> None:
