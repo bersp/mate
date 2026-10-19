@@ -39,6 +39,8 @@ def _apply_case(node: Text, transform) -> None:
     The markup around it is untouched: a code span, an equation and the
     delimiters of an emphasis keep the characters they were written with.
     """
+    if node.is_math_run:
+        return
     if node.content:
         node.content = inlines_to_markdown(
             _cased_inlines(parse_markup(node.content), transform)
@@ -290,12 +292,7 @@ class Text(Drawable):
                 _apply_markup_props(sub, props)
 
         if case is not None:
-            transform = _CASES.get(case)
-            if transform is None:
-                names = ", ".join(map(repr, _CASES))
-                raise ValueError(f"{case!r} is not a text case. Use one of {names}.")
-            if not self.is_math_run:
-                _apply_case(self, transform)
+            self.set_case(case)
 
     def get_content(self) -> str:
         """Return this node's own raw text (empty when the node has children)."""
@@ -379,6 +376,27 @@ class Text(Drawable):
         Geometric mutator: invalidates the bbox cache of this element's tree.
         """
         self._set_field("letter_spacing", letter_spacing, propagate)
+        self._invalidate_tree()
+        return self
+
+    def set_case(self, case: str) -> Text:
+        """Transform the literal text of this node and its descendants.
+
+        ``case`` is ``"upper"`` or ``"lower"``. The markup is untouched: a code
+        span, an equation and the emphasis delimiters keep the characters they
+        were written with. Geometric mutator: invalidates the bbox cache of
+        this element's tree.
+        """
+        transform = _CASES.get(case)
+        if transform is None:
+            names = ", ".join(map(repr, _CASES))
+            raise ValueError(f"{case!r} is not a text case. Use one of {names}.")
+        if self._is_math_fragment():
+            raise ValueError(
+                "property 'case' is not supported inside math; an equation "
+                "keeps the characters it was written with"
+            )
+        _apply_case(self, transform)
         self._invalidate_tree()
         return self
 
