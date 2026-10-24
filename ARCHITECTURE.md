@@ -150,7 +150,7 @@ The Python written inside a deck (a blockquote method call's arguments, a fenced
 
 ### `core/template.py` — `PresentationTemplate`
 
-Base class of `Presentation`: the theme a presentation overrides. Holds the presentation-wide `font`, builds the region `Layout` (`build_layout`), and the optional slide `background` (returns an `Element` or `None`). `new_slide` adds the `background` element first, so it renders behind all other content and appears on every page of the slide. A concrete theme subclasses `Presentation` and overrides these hooks; the geometry and `config` wiring live in `Presentation`, so the template assumes the slide size is already published when `build_layout` runs.
+Base class of `Presentation`: the theme a presentation overrides. Holds the presentation-wide `font`, builds the region `Layout` (`build_layout`), and the optional slide `background` (returns an `Element` or `None`). `new_slide` adds the `background` element first and gives it a `z_order` of `-inf` unless it carries its own: it renders behind all other content and appears on every page of the slide. A concrete theme subclasses `Presentation` and overrides these hooks; the geometry and `config` wiring live in `Presentation`, so the template assumes the slide size is already published when `build_layout` runs.
 
 `build_layout` reads slide-relative geometry from `config` and per-theme knobs from the `config` defaults store (`box.full_with_margins.margins`, `box.content.anchor`), producing named regions: `title`, `footer`, `left_margin`, `right_margin`, `content` (the inner region left after subtracting the four sides), `full`, and `full_with_margins`; `active` starts on `content`.
 
@@ -243,7 +243,7 @@ Movement (`move_to`, `shift`) is inherited from `Element`: every fixed descendan
 
 ### Draw order
 
-`z_order` lives on `Element` and cascades down the parent chain like `hidden`: `Element.get_effective_z_order()` returns the node's own value, else the nearest ancestor's, else `0`. A value set on a `Group` (or on an `Arrow`, whose pieces are fixed children with their own `#place` block) carries the whole subtree; a descendant that sets its own value departs from it.
+`z_order` lives on `Element` and cascades down the parent chain like `hidden`: `Element.get_effective_z_order()` returns the node's own value, else the nearest ancestor's, else `0`. The slide background defaults to `-inf`. A value set on a `Group` (or on an `Arrow`, whose pieces are fixed children with their own `#place` block) carries the whole subtree; a descendant that sets its own value departs from it.
 
 `TypstRenderer.render_snapshots` lists each page's `#place` blocks in ascending effective `z_order` with a stable sort: equal values keep the order the elements were added in, a slide's roots in `add` order, later reveal steps after earlier ones, and each fixed descendant after its ancestor.
 

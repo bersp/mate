@@ -63,8 +63,9 @@ class Presentation(PresentationTemplateBase):
     ) -> Slide:
         """Create, attach, and return a fresh open slide.
 
-        The template's :meth:`background` element, when any, is added first so
-        it renders behind everything. ``counted`` says whether the slide takes
+        The template's :meth:`background` element, when any, is added first
+        and takes a ``z_order`` of ``-inf``, behind everything, unless it
+        carries one of its own. ``counted`` says whether the slide takes
         a number: ``None`` (default) counts every slide but a cover
         (``is_cover``). A counted slide advances ``slide_counter`` and takes
         its value as ``number``; :meth:`adjust_slide_count` moves the counter
@@ -85,6 +86,8 @@ class Presentation(PresentationTemplateBase):
         )
         background = self.background()
         if background is not None:
+            if background.get_z_order() is None:
+                background.set_z_order(float("-inf"))
             slide.background = slide.add(background)
         return slide
 

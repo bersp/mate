@@ -308,8 +308,9 @@ class PresentationTemplateBase:
         """Return the slide background element, or ``None`` for no background.
 
         A subclass overrides this to return a positioned ``Element`` (e.g. a
-        full-slide ``Rectangle``). It is added first on every slide, so it
-        renders behind all other content and appears on every page.
+        full-slide ``Rectangle``). It is added first on every slide and appears
+        on every page. Its ``z_order`` defaults to ``-inf``, behind all other
+        content; a ``z_order`` of its own sorts it among the slide's elements.
         """
         return None
 
