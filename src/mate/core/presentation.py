@@ -139,8 +139,8 @@ class Presentation(PresentationTemplateBase):
             self._warn_collisions(number)
         canvas = (self.width, self.height)
         slide.snapshots = [
-            Snapshot(self._renderer.render_snapshot(roots, canvas, hidden))
-            for roots, hidden in slide.reveal_states()
+            Snapshot(placements)
+            for placements in self._renderer.render_snapshots(slide.reveal_states(), canvas)
         ]
         self.layout.remove_all_elements()
         suffix = f" ([u]{slide.title}[/u])" if slide.title else ""
@@ -215,7 +215,7 @@ class Presentation(PresentationTemplateBase):
             extra={"markup": True, "highlighter": None},
         )
         self._renderer.compile_document(
-            [snap.markup for s in self.slides for snap in s.snapshots],
+            [snap.placements for s in self.slides for snap in s.snapshots],
             (self.width, self.height),
             path,
             ppi,

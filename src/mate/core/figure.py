@@ -55,7 +55,7 @@ class Figure:
             extra={"markup": True, "highlighter": None},
         )
         self._renderer.compile_document(
-            [self._renderer.render_snapshot(self.elements, canvas)],
+            self._renderer.render_snapshots([(self.elements, frozenset())], canvas),
             canvas,
             Path(path),
             ppi,

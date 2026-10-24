@@ -9,9 +9,9 @@ from .element import Element
 
 @dataclass
 class Snapshot:
-    """One compiled page of a :class:`Slide`: a frozen snapshot of rendered markup."""
+    """One compiled page of a :class:`Slide`: its rendered placements in draw order."""
 
-    markup: str
+    placements: list[str]
 
 
 class Slide:

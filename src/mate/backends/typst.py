@@ -4,9 +4,10 @@ import atexit
 import hashlib
 import json
 import string
+from collections import Counter
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable
+from typing import TYPE_CHECKING, Any, Callable, Iterable
 
 import typst
 
@@ -1026,54 +1027,73 @@ class TypstRenderer:
     """
 
     _hidden_now: set[int] = frozenset()
+    _leaf_markups: dict[int, str | None] = {}
 
-    def render_snapshot(
+    def render_snapshots(
         self,
-        elements: list[Element],
+        states: Iterable[tuple[list[Element], set[int]]],
         canvas: tuple[float, float],
-        hidden_ids: set[int] = frozenset(),
-    ) -> str:
-        """Render fixed root ``elements`` to a Typst fragment for one page.
+    ) -> list[list[str]]:
+        """Render each ``(elements, hidden_ids)`` state to the placements of one page.
 
-        Top-level elements with ``placement != "fixed"`` are skipped (their
+        Each page lists the ``#place`` blocks of its fixed root ``elements``;
+        top-level elements with ``placement != "fixed"`` are skipped (their
         semantics is "do not draw at the slide root"). Nodes whose ``id()`` is
         in ``hidden_ids`` are drawn with ``#hide``, which keeps their layout
-        space without drawing them. Placements are emitted in order of their
+        space without drawing them. Placements are listed in order of their
         element's ``z_order``, ties keeping the order the elements were added in.
-        The fragment carries no page preamble or pagebreak — those belong to
-        the document.
+        A page carries no page preamble or pagebreak; those belong to the
+        document. The markup of each shape, image or spacer is built once per
+        call and reused on every page that draws it.
         """
-        self._hidden_now = hidden_ids
-        placed: list[tuple[float, str]] = []
-        for el in elements:
-            if el.placement != "fixed":
-                continue
-            placed.extend(_render_placed(el, self._render_node, canvas))
-        placed.sort(key=lambda item: item[0])
-        return "\n".join(line for _, line in placed)
+        self._leaf_markups = {}
+        pages: list[list[str]] = []
+        for elements, hidden_ids in states:
+            self._hidden_now = hidden_ids
+            placed: list[tuple[float, str]] = []
+            for el in elements:
+                if el.placement != "fixed":
+                    continue
+                placed.extend(_render_placed(el, self._render_node, canvas))
+            placed.sort(key=lambda item: item[0])
+            pages.append([line for _, line in placed])
+        self._leaf_markups = {}
+        return pages
 
     def compile_document(
         self,
-        fragments: list[str],
+        pages: list[list[str]],
         canvas: tuple[float, float],
         path: str | Path,
         ppi: float | None = None,
     ) -> None:
-        """Assemble per-slide ``fragments`` and compile them to a file at ``path``.
+        """Assemble ``pages`` of placements and compile them to a file at ``path``.
 
         The document source is built in memory and handed to the bundled
         Typst compiler; no intermediate ``.typ`` is written. Consecutive
-        fragments are separated by ``#pagebreak()``. The suffix of ``path``
-        picks the output format (``.pdf``, ``.png``, ``.svg``) and ``ppi``
-        sets the resolution of a raster one, defaulting to the compiler's.
+        pages are separated by ``#pagebreak()``. A placement that occurs more
+        than once in the document is bound once with ``#let`` after the page
+        setup, and each occurrence references the binding: Typst parses and
+        evaluates it once. The suffix of ``path`` picks the output format
+        (``.pdf``, ``.png``, ``.svg``) and ``ppi`` sets the resolution of a
+        raster one, defaulting to the compiler's.
         """
         width, height = canvas
         preamble = (
             _user_preamble()
             + f"#set page(width: {width}cm, height: {height}cm, margin: 0cm)\n"
         )
-        body = "\n#pagebreak()\n".join(fragments)
-        source = preamble + "\n" + body + "\n"
+        occurrences = Counter(line for page in pages for line in page)
+        bindings: dict[str, str] = {}
+        for line, count in occurrences.items():
+            if count > 1:
+                bindings[line] = f"__placement_{len(bindings)}"
+        definitions = "".join(f"#let {name} = [{line}]\n" for line, name in bindings.items())
+        body = "\n#pagebreak()\n".join(
+            "\n".join(f"#{bindings[line]}" if line in bindings else line for line in page)
+            for page in pages
+        )
+        source = preamble + definitions + "\n" + body + "\n"
         try:
             typst.compile(
                 source.encode("utf-8"),
@@ -1084,7 +1104,7 @@ class TypstRenderer:
                 ppi=ppi,
             )
         except RuntimeError as exc:
-            culprit = _isolate_compile_culprit(fragments, preamble)
+            culprit = _isolate_compile_culprit(["\n".join(page) for page in pages], preamble)
             raise TypstError(
                 _format_typst_error(culprit, _typst_diagnostics(exc))
             ) from None
@@ -1114,7 +1134,9 @@ class TypstRenderer:
         elif isinstance(el, Group):
             inner = self._render_children(el)
         else:
-            inner = _leaf_markup(el) or ""
+            if id(el) not in self._leaf_markups:
+                self._leaf_markups[id(el)] = _leaf_markup(el)
+            inner = self._leaf_markups[id(el)] or ""
         inner = _wrap_transforms(el, inner)
         if el.hidden or placeholder or id(el) in self._hidden_now:
             inner = f"#hide[{inner}]"
