@@ -8,6 +8,16 @@ from ..core.drawable import Drawable
 from ..core.vec import Vec, VecLike
 
 
+def _check_parentless(element: Element) -> None:
+    """Raise if ``element`` already has a parent: an element belongs to one group."""
+    if element.parent is not None:
+        name = type(element).__name__
+        raise ValueError(
+            f"This {name} already has a parent ({type(element.parent).__name__}): "
+            f"an element belongs to one group. Pass a new {name} or a copy()."
+        )
+
+
 class Group(Drawable):
     """Composite container with no markup of its own.
 
@@ -28,8 +38,9 @@ class Group(Drawable):
     Parameters
     ----------
     children : iterable of :class:`Element`, optional
-        Initial members. Each one's ``parent`` is set to this group.
-        More can be appended later via :meth:`add`. Positional.
+        Initial members. Each one's ``parent`` is set to this group; one
+        that already has a parent raises ``ValueError``. More can be
+        appended later via :meth:`add`. Positional.
     anchor, align, placement, z_order, id, fill_color, stroke_color, fill_opacity, stroke_width, stroke_dash, stroke_cap, stroke_join, stroke_opacity
         Keyword-only. See :class:`~mate.core.drawable.Drawable`.
 
@@ -80,7 +91,10 @@ class Group(Drawable):
                 "Build it and call move_to(pos) to place the whole unit."
             )
         if children:
-            self._take_children(list(children))
+            children = list(children)
+            for element in children:
+                _check_parentless(element)
+            self._take_children(children)
 
     def _repr_fields(self) -> str:
         return f"children={len(self.children)}"
@@ -89,8 +103,10 @@ class Group(Drawable):
         """Append ``element`` to the group, reparenting it.
 
         Invalidates the tree's bbox cache and returns ``element`` (not the
-        group), so the freshly added child can be chained on.
+        group), so the freshly added child can be chained on. Raises
+        ``ValueError`` if ``element`` already has a parent.
         """
+        _check_parentless(element)
         element.parent = self
         self.children.append(element)
         self._invalidate_tree()
