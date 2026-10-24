@@ -611,7 +611,7 @@ def _build_math_fragments(
     multi = len(segments) > 1
     children: list[Text] = []
     for seg in segments:
-        frags = _parse_segment(seg, subs, pending)
+        frags = _parse_segment(seg, subs, pending, in_math=True)
         if multi:
             reveal_segments.append(frags)
         children.extend(frags)
@@ -770,7 +770,11 @@ def _find_emphasis_close(raw: str, i: int, delim: str) -> int:
 
 
 def _parse_segment(
-    raw: str, subs: list[Text], pending: list[tuple[Text, str]]
+    raw: str,
+    subs: list[Text],
+    pending: list[tuple[Text, str]],
+    *,
+    in_math: bool = False,
 ) -> list[Text]:
     """Parse ``raw`` into a flat list of :class:`Text` segments.
 
@@ -791,7 +795,8 @@ def _parse_segment(
     a :class:`Text` of its own carrying the weight or style, with the span among
     its children; the spans inside it belong to ``subs`` at this level, the
     emphasis being no bracket level of its own. An emphasis pair with no span
-    inside is left in the buffer verbatim, for the markup scanner to read.
+    inside is left in the buffer verbatim, for the markup scanner to read. A
+    math body has no emphasis: its ``*`` and ``_`` stay in the buffer.
 
     Parameters
     ----------
@@ -801,6 +806,9 @@ def _parse_segment(
         Accumulator for sub spans found at this level, mutated in place.
     pending : list[tuple[Text, str]]
         Accumulator of ``(span, props)`` to apply after the tree is built.
+    in_math : bool
+        Whether ``raw`` is the body of a math span, where ``*`` and ``_`` are
+        operators.
 
     Returns
     -------
@@ -856,8 +864,8 @@ def _parse_segment(
             continue
         # An emphasis pair holding a span becomes a node carrying the weight
         # or style, with the span among its children. One with no span inside
-        # stays in ``buf``, source for the markup scanner.
-        if holds_span and c in "*_":
+        # stays in ``buf``, source for the markup scanner. Math has no emphasis.
+        if holds_span and not in_math and c in "*_":
             delim = "**" if raw.startswith("**", i) else c
             close = _find_emphasis_close(raw, i + len(delim), delim)
             if close != -1:
@@ -883,7 +891,9 @@ def _parse_segment(
                 if k is not None:
                     flush()
                     inner_subs: list[Text] = []
-                    children = _parse_segment(raw[i + 1 : j], inner_subs, pending)
+                    children = _parse_segment(
+                        raw[i + 1 : j], inner_subs, pending, in_math=in_math
+                    )
                     # Wrap eagerly when the body holds nested subs: reusing the
                     # lone child as the outer sub would alias them and corrupt
                     # `subs` ownership.
