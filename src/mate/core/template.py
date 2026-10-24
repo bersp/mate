@@ -942,9 +942,10 @@ class PresentationTemplateBase:
         Receives the whole :class:`Directive` and decides what to do with its
         properties. The default renders a cover slide when the ``cover`` property
         is truthy (``> cover: True``): it takes ``title`` from the properties and
-        hands the rest to :meth:`add_cover`. A template overrides this to act on
-        any property (switch theme, set a running heading, change the background,
-        ...); it owns its own slide via :meth:`new_slide`/:meth:`end_slide`.
+        hands the rest to :meth:`add_cover` as text, a list or tuple as a list of
+        texts. A template overrides this to act on any property (switch theme,
+        set a running heading, change the background, ...); it owns its own
+        slide via :meth:`new_slide`/:meth:`end_slide`.
         """
         props = dict(directive.props)
         if not props.pop("cover", False):
@@ -955,19 +956,31 @@ class PresentationTemplateBase:
                 "a '#>' directive with 'cover: True' needs a 'title:' property"
             )
         # Directive values are read as Python literals; a cover's lines are text.
+        cover_props = {
+            key: [str(item) for item in value]
+            if isinstance(value, (list, tuple))
+            else str(value)
+            for key, value in props.items()
+        }
         self.new_slide(is_cover=True)
-        self.add_cover(str(title), **{key: str(value) for key, value in props.items()})
+        self.add_cover(str(title), **cover_props)
         self.end_slide()
 
-    def add_cover(self, title: str, **props: str) -> Group:
+    def add_cover(self, title: str, **props: str | list[str]) -> Group:
         """Render a cover page from a ``title`` and generic directive properties.
 
         Stacks ``title`` and any of ``subtitle``, ``author`` and ``date`` found
-        in ``props`` as text in the ``full_with_margins`` region; other
-        properties are ignored. A template overrides this to change the layout.
+        in ``props`` as text in the ``full_with_margins`` region, and places
+        ``logos`` with :meth:`_cover_logos` in that region; other properties are
+        ignored. A template overrides this to change the layout.
         """
         region = self.layout.get("full_with_margins").set_anchor("center-left")
         members = Group()
+
+        logos = props.get("logos")
+        if logos is not None:
+            for logo in self._cover_logos(logos, region):
+                members.add(logo)
 
         title_el = Text(
             title,
@@ -1013,6 +1026,21 @@ class PresentationTemplateBase:
 
         self.current_slide.add(members)
         return members
+
+    def _cover_logos(self, logos: str | list[str], frame: Region) -> list[Image]:
+        """Return one :class:`Image` per path in ``logos``, set in a row at the
+        ``cover.logos.anchor`` point of ``frame``."""
+        anchor = config.get("cover.logos.anchor")
+        paths = [logos] if isinstance(logos, str) else logos
+        row = [Image(path, height=config.get("cover.logos.height")) for path in paths]
+        arrange(
+            row,
+            pos=frame.get_anchor_point(anchor),
+            anchor=anchor,
+            gap=config.get("cover.logos.gap"),
+            direction="row",
+        )
+        return row
 
     def add_footer(self, show_total: bool = False) -> Group:
         """Build and return the current slide's footer: a page number in the

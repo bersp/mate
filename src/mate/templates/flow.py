@@ -13,6 +13,7 @@ from __future__ import annotations
 import numpy as np
 
 from ..composition.arrange import arrange
+from ..composition.layout import Region
 from ..config import config
 from ..core.directive import Directive
 from ..core.template import PresentationTemplateBase
@@ -120,9 +121,9 @@ class PresentationTemplate(PresentationTemplateBase):
 
         return group
 
-    def add_cover(self, title: str, **props: str) -> Group:
-        """Build the cover: an optional subtitle, the title, an accent rule, and
-        the author and date on one line."""
+    def add_cover(self, title: str, **props: str | list[str]) -> Group:
+        """Build the cover: an optional subtitle, the title, an accent rule, the
+        author and date on one line, and the logos."""
         W, H = config.slide_width, config.slide_height
         left_x = -W / 2 + 1.15
         subtitle = props.get("subtitle")
@@ -153,7 +154,11 @@ class PresentationTemplate(PresentationTemplateBase):
         arrange(stack, pos=(left_x, 0.6), anchor="center-left", gap=0.35)
 
         elements = list(stack)
-        meta = [part for part in (props.get("author"), props.get("date")) if part]
+        logos = props.get("logos")
+        if logos is not None:
+            frame = Region.from_vertices((left_x, H / 2 - 0.9), (-left_x, -H / 2 + 0.9))
+            elements += self._cover_logos(logos, frame)
+        meta =[part for part in (props.get("author"), props.get("date")) if part]
         if meta:
             elements.append(
                 Text(

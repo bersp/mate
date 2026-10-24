@@ -31,6 +31,10 @@ _MISSING = object()
 # with ``typst query`` on a blank doc so the rendered output never relies on
 # Typst's implicit fallback; ``color`` is a palette name resolved via
 # ``config.colors``.
+# ``cover.logos.*`` sets the row of images a cover's ``logos`` property names:
+# ``cover.logos.anchor`` is one of the nine anchors, the point of the cover
+# frame the row sits at; ``cover.logos.height`` is the cm height of each logo
+# and ``cover.logos.gap`` the cm between two of them.
 #
 # ``code.*`` styles code blocks. ``code.theme`` maps each syntax role to the
 # property dict applied to its tokens (any ``set_<prop>`` of a ``Text`` leaf);
@@ -120,6 +124,9 @@ _DEFAULTS: dict[str, object] = {
     "cover.author.fontweight": "regular",
     "cover.author.fontsize": 12.0,
     "cover.author.color": "black",
+    "cover.logos.anchor": "bottom-right",
+    "cover.logos.height": 0.9,
+    "cover.logos.gap": 0.5,
     "math.font": "libertinus serif",
     "math.fontweight": "regular",
     "math.fontsize": 12.0,

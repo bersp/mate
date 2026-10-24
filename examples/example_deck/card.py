@@ -159,7 +159,7 @@ class PresentationTemplate(PresentationTemplateBase):
         slide.add(members)
         return members
 
-    def add_cover(self, title: str, **props: str) -> Group:
+    def add_cover(self, title: str, **props: str | list[str]) -> Group:
         """Build the cover: the logo at the head of the card, the title and its
         subtitle along the foot, over a rule that runs the width of the card."""
         W, H = config.slide_width, config.slide_height

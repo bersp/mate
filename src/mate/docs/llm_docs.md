@@ -248,6 +248,11 @@ own: a section cover
 is a cover directive (`cover: True`, `title:`) placed between the slides, and a
 recording property on the same directive takes effect with it.
 
+`logos:` takes one image path or a list of them (`logos: ["a.png", "b.png"]`)
+and sets them in a row at the `cover.logos.anchor` point of the cover,
+`bottom-right` by default, one of the nine anchors. `cover.logos.height` and
+`cover.logos.gap` size the row, in cm.
+
 Order of the pieces:
 
 1. **Front matter** (optional, opens the file): `templates`, `config`,
