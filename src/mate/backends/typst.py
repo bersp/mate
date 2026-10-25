@@ -731,7 +731,7 @@ def _points_extent(points: np.ndarray) -> tuple[float, float, float, float]:
 
 def _curve_space_markup(el: Curve) -> str:
     """Emit an empty box matching the box of :func:`_curve_markup`, without the path."""
-    _, _, width, height = _points_extent(np.array(el._all_points()))
+    _, _, width, height = _points_extent(el._local_points)
     return f"#box(width: {width}cm, height: {height}cm)"
 
 
@@ -747,11 +747,11 @@ def _curve_markup(el: Curve) -> str:
     hull of its control points, the box that bounds it.
 
     The points are mapped in one array operation and handed out in
-    segment order, the order of ``Curve._all_points``.
+    segment order, the order of ``Curve._local_points``.
     """
     fill = _typst_fill(el.fill_color, el.fill_opacity)
     stroke = _typst_stroke(el)
-    points = np.array(el._all_points())
+    points = el._local_points
     left, top, width, height = _points_extent(points)
     locs = iter(
         [

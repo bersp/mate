@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from ..config import config
 from ..core.element import Anchor, Element, HAlign, Placement
 from ..core.registry import IDKey
@@ -737,6 +739,9 @@ class Curve(Drawable):
         center = _points_bounding_center(points)
         self._pos = center
         self.segments = [s._translated(Vec(-center)) for s in segments]
+        # Every point referenced by the segments, in segment order and local
+        # coordinates, as an (N, 2) array.
+        self._local_points: np.ndarray = np.array(points) - np.asarray(center)
         self._invalidate_tree()
         return self
 
@@ -744,15 +749,18 @@ class Curve(Drawable):
         """Return the segments in slide coordinates."""
         return [s._translated(self._pos) for s in self.segments]
 
-    def _all_points(self) -> list[Vec]:
-        """Return every point referenced by the segments, in local coordinates."""
-        return [p for s in self.segments for p in s._points()]
+    def _local_spans(self) -> tuple[float, float]:
+        """Return the width and height of the box bounding the local points."""
+        width, height = (
+            self._local_points.max(axis=0) - self._local_points.min(axis=0)
+        ).tolist()
+        return width, height
 
     def get_width(self) -> float:
-        return self._transformed_extents(*_points_spans(self._all_points()))[0]
+        return self._transformed_extents(*self._local_spans())[0]
 
     def get_height(self) -> float:
-        return self._transformed_extents(*_points_spans(self._all_points()))[1]
+        return self._transformed_extents(*self._local_spans())[1]
 
     def _repr_fields(self) -> str:
         return f"segments={len(self.segments)}"
