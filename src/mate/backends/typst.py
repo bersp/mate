@@ -721,6 +721,20 @@ def _polygon_markup(el: Polygon) -> str:
     return f"#polygon(fill: {fill}, stroke: {stroke}, {verts})"
 
 
+def _curve_extent(el: Curve) -> tuple[float, float, float, float]:
+    """Return ``(left, top, width, height)`` of the control-point bbox of ``el``."""
+    points = el._all_points()
+    left = min(p.x for p in points)
+    top = max(p.y for p in points)
+    return left, top, max(p.x for p in points) - left, top - min(p.y for p in points)
+
+
+def _curve_space_markup(el: Curve) -> str:
+    """Emit an empty box matching the box of :func:`_curve_markup`, without the path."""
+    _, _, width, height = _curve_extent(el)
+    return f"#box(width: {width}cm, height: {height}cm)"
+
+
 def _curve_markup(el: Curve) -> str:
     """Emit the Typst body for a :class:`Curve`.
 
@@ -734,11 +748,7 @@ def _curve_markup(el: Curve) -> str:
     """
     fill = _typst_fill(el.fill_color, el.fill_opacity)
     stroke = _typst_stroke(el)
-    points = el._all_points()
-    left = min(p.x for p in points)
-    top = max(p.y for p in points)
-    width = max(p.x for p in points) - left
-    height = top - min(p.y for p in points)
+    left, top, width, height = _curve_extent(el)
 
     def loc(p) -> str:
         return _local_point(p, left, top)
@@ -1026,7 +1036,11 @@ class TypstRenderer:
     """
 
     _hidden_now: set[int] = frozenset()
-    _leaf_markups: dict[int, str | None] = {}
+    _leaf_markups: dict[tuple[int, bool], str] = {}
+
+    def __init__(self) -> None:
+        # Markup of each distinct drawn curve -> name of its `#let` binding.
+        self._curve_bindings: dict[str, str] = {}
 
     def render_snapshots(
         self,
@@ -1043,7 +1057,10 @@ class TypstRenderer:
         element's ``z_order``, ties keeping the order the elements were added in.
         A page carries no page preamble or pagebreak; those belong to the
         document. The markup of each shape, image or spacer is built once per
-        call and reused on every page that draws it.
+        call and reused on every page that draws it. A drawn curve is a
+        reference to a document-wide ``#let`` binding of its markup, shared
+        by every curve with the same markup; a hidden curve is an empty box
+        of its size.
         """
         self._leaf_markups = {}
         pages: list[list[str]] = []
@@ -1073,14 +1090,18 @@ class TypstRenderer:
         pages are separated by ``#pagebreak()``. A placement that occurs more
         than once in the document is bound once with ``#let`` after the page
         setup, and each occurrence references the binding: Typst parses and
-        evaluates it once. The suffix of ``path`` picks the output format
-        (``.pdf``, ``.png``, ``.svg``) and ``ppi`` sets the resolution of a
-        raster one, defaulting to the compiler's.
+        evaluates it once. The curve bindings of :meth:`render_snapshots`
+        precede the placement bindings. The suffix of ``path`` picks the
+        output format (``.pdf``, ``.png``, ``.svg``) and ``ppi`` sets the
+        resolution of a raster one, defaulting to the compiler's.
         """
         width, height = canvas
         preamble = (
             _user_preamble()
             + f"#set page(width: {width}cm, height: {height}cm, margin: 0cm)\n"
+            + "".join(
+                f"#let {name} = [{markup}]\n" for markup, name in self._curve_bindings.items()
+            )
         )
         occurrences = Counter(line for page in pages for line in page)
         bindings: dict[str, str] = {}
@@ -1116,6 +1137,7 @@ class TypstRenderer:
         drawn — used for fixed children whose visible copy lives in
         their own top-level ``#place`` block.
         """
+        hidden = el.hidden or placeholder or id(el) in self._hidden_now
         if isinstance(el, Text):
             if el.is_math_run:
                 inner = _math_run_markup(el, self._hidden_now)
@@ -1133,13 +1155,29 @@ class TypstRenderer:
         elif isinstance(el, Group):
             inner = self._render_children(el)
         else:
-            if id(el) not in self._leaf_markups:
-                self._leaf_markups[id(el)] = _leaf_markup(el)
-            inner = self._leaf_markups[id(el)] or ""
+            key = (id(el), hidden)
+            if key not in self._leaf_markups:
+                self._leaf_markups[key] = self._leaf_body(el, hidden)
+            inner = self._leaf_markups[key]
         inner = _wrap_transforms(el, inner)
-        if el.hidden or placeholder or id(el) in self._hidden_now:
+        if hidden:
             inner = f"#hide[{inner}]"
         return inner
+
+    def _leaf_body(self, el: Element, hidden: bool) -> str:
+        """Return the body of a shape, image or spacer leaf.
+
+        A hidden curve is an empty box of its size; a drawn one references
+        the ``#let`` binding of its markup, created on first use.
+        """
+        if not isinstance(el, Curve):
+            return _leaf_markup(el) or ""
+        if hidden:
+            return _curve_space_markup(el)
+        markup = _curve_markup(el)
+        if markup not in self._curve_bindings:
+            self._curve_bindings[markup] = f"__curve_{len(self._curve_bindings)}"
+        return f"#{self._curve_bindings[markup]}"
 
     def _render_children(self, el: Element) -> str:
         """Render ``el.children``: omitted ones pruned, fixed ones as placeholders.
