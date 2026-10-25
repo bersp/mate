@@ -311,6 +311,8 @@ class PresentationTemplateBase:
         full-slide ``Rectangle``). It is added first on every slide and appears
         on every page. Its ``z_order`` defaults to ``-inf``, behind all other
         content; a ``z_order`` of its own sorts it among the slide's elements.
+        The same element may be returned for several slides: a slide root
+        takes no parent, and each slide draws it.
         """
         return None
 

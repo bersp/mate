@@ -10,6 +10,8 @@ Defines: ``background``, ``add_cover``, ``add_title``.
 
 from __future__ import annotations
 
+import functools
+
 import numpy as np
 
 from ..composition.arrange import arrange
@@ -99,11 +101,17 @@ class PresentationTemplate(PresentationTemplateBase):
         super().on_directive(directive)
 
     def background(self) -> Group:
-        """Return the slide backdrop: a flow band, full-bleed on a cover."""
+        """Return the backdrop of the current kind of slide, shared by every
+        slide of that kind."""
+        return self._backdrop(self.current_slide.is_cover)
+
+    @functools.cache
+    def _backdrop(self, is_cover: bool) -> Group:
+        """Return a slide backdrop: a flow band, full-bleed on a cover."""
         W, H = config.slide_width, config.slide_height
         group = Group(anchor="top-left")
 
-        if self.current_slide.is_cover:
+        if is_cover:
             group.add(Rectangle(W, H, fill_color="flow.backdrop"))
             for el in self._flow_band(
                 W, y_top=H / 2, y_bottom=-H / 2, n_lines=9, amp=1.2, seed=31,

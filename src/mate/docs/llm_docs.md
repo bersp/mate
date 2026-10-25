@@ -1203,7 +1203,7 @@ Hooks worth knowing, all optional:
 | `setup` | colors, config keys, bullet symbols (`self.bullet_symbols["name"] = builder`) |
 | `build_layout` | replace the region map |
 | `setup_layout` | adjust or extend the regions built by `build_layout` |
-| `background` | the element drawn behind every slide (branch on `self.current_slide.is_cover`, or on state the template records for a slide kind of its own) |
+| `background` | the element drawn behind every slide (branch on `self.current_slide.is_cover`, or on state the template records for a slide kind of its own). A backdrop that is the same on every slide of a kind is built once and returned again: a `functools.cache`d method keyed by the slide kind, as in `flow` |
 | `add_title` | the title design (an eyebrow line, uppercase, tracking) |
 | `add_cover` | the cover design, from `title` and the directive properties |
 | `add_footer` | builds and returns the footer group; the slide places it on its first step at `end_slide`. `footer.show` draws it, `footer.show_total` appends `/<total>`, and the `footer.font`, `.fontsize`, `.fontweight` and `.color` keys style the page number |
