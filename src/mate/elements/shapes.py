@@ -59,6 +59,8 @@ class Rectangle(Drawable):
         See ``corner_radius`` parameter.
     """
 
+    _intrinsic_size = True
+
     def __init__(
         self,
         width: float,
@@ -161,6 +163,8 @@ class Circle(Drawable):
         See ``radius`` parameter.
     """
 
+    _intrinsic_size = True
+
     def __init__(
         self,
         radius: float,
@@ -241,6 +245,8 @@ class Ellipse(Drawable):
     width, height : float
         See ``width`` / ``height`` parameters.
     """
+
+    _intrinsic_size = True
 
     def __init__(
         self,
@@ -337,6 +343,8 @@ class Line(Drawable):
         The endpoints relative to the segment's midpoint (``_pos``);
         :meth:`get_start` / :meth:`get_end` return the endpoints themselves.
     """
+
+    _intrinsic_size = True
 
     def __init__(
         self,
@@ -471,6 +479,8 @@ class Polygon(Drawable):
         The vertices relative to the polygon's centre (``_pos``);
         :meth:`get_points` returns them in slide coordinates.
     """
+
+    _intrinsic_size = True
 
     def __init__(
         self,
@@ -680,6 +690,8 @@ class Curve(Drawable):
     segments : list of CurveSegment
         The segments with points relative to the curve's centre (``_pos``).
     """
+
+    _intrinsic_size = True
 
     def __init__(
         self,

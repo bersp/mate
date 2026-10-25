@@ -1268,7 +1268,8 @@ class TypstMeasurer:
     def measure(self, with_inline_x: bool = True) -> None:
         """Run a measurement pass and assign ``_bbox`` on the reachable tree.
 
-        The size records (region 1) place every fixed element; each is
+        The size records (region 1) place every fixed element. An element
+        with an intrinsic size reports its own; every other one is
         served from the persistent :class:`MeasureCache` when its body
         was measured before, so only cache misses reach Typst. The
         ``#place`` tree with inline ``x`` probes (region 2) is emitted
@@ -1281,7 +1282,8 @@ class TypstMeasurer:
         Steps
         -----
         1. Walk every root and collect descendants into ``self.elements``.
-        2. Resolve each isolated size from the cache; emit the auxiliary
+        2. Resolve each isolated size from the element's own geometry or
+           from the cache; emit the auxiliary
            ``.typ`` only for the missed sizes (plus the probe tree when
            ``with_inline_x``).
         3. Run ``typst query`` when anything was emitted, split the output
@@ -1299,10 +1301,11 @@ class TypstMeasurer:
             {el.font for el in self.elements.values() if isinstance(el, Text)}
         )
 
-        # Serve isolated sizes from the persistent cache; only elements that
-        # miss need a `measure(...)` record. An element with an empty body (a
-        # Group, whose bbox is the union of its children) measures to zero
-        # without a query and is not cached.
+        # An element with an intrinsic size takes it from its own geometry.
+        # Every other isolated size is served from the persistent cache; only
+        # elements that miss need a `measure(...)` record. An element with an
+        # empty body (a Group, whose bbox is the union of its children)
+        # measures to zero without a query and is not cached.
         cache = _measure_cache()
         font_signature = _font_signature()
         preamble = _user_preamble()
@@ -1310,6 +1313,9 @@ class TypstMeasurer:
         keys: dict[int, str] = {}
         pending: list[int] = []
         for mid, el in self.elements.items():
+            if el._intrinsic_size:
+                self.sizes[mid] = (el.get_width(), el.get_height())
+                continue
             body = _bare(el)
             if not body:
                 self.sizes[mid] = (0.0, 0.0)

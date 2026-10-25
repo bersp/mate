@@ -257,7 +257,7 @@ The `gap` is per-pair: it is inserted between two consecutive elements only when
 
 An element's `offset` (the displacement accumulated by `shift`) is added on top of the stack position, so a shifted element keeps its displacement across an `arrange`.
 
-Before the positioning loop it collects the elements that need a measured bbox — everything except the intrinsic-size types (`Rectangle`, `Circle`, `Ellipse`, `Line`, `Polygon`, `Curve`, `VSpace`, `HSpace`), which report their own dimensions — and runs `measure_all` over that subset, so the worst case is one Typst query for the whole call. A stack of intrinsic-size elements pays zero queries.
+Before the positioning loop it collects the elements that need a measured bbox — everything except the elements whose class sets `Element._intrinsic_size` (`Rectangle`, `Circle`, `Ellipse`, `Line`, `Polygon`, `Curve`, `VSpace`, `HSpace`), which report their own dimensions — and runs `measure_all` over that subset, so the worst case is one Typst query for the whole call. A stack of intrinsic-size elements pays zero queries.
 
 ### `composition/layout.py` — `Region`, `Layout`
 
@@ -319,7 +319,7 @@ Module-level helpers (shared by both classes):
 
 For each `Element` (other than `"omitted"`, which is pruned everywhere) we need:
 
-- **(w, h)**: the *isolated* size of the element. Obtained by writing a `#context [ ... ]` block with one `#metadata((id, w: measure(...).width/1cm, h: ...))<bbox>` per element.
+- **(w, h)**: the *isolated* size of the element. An element whose class sets `_intrinsic_size` (the shapes and the spacers) reports it from its own geometry (`get_width` / `get_height`), with no markup and no query. Every other one is obtained by writing a `#context [ ... ]` block with one `#metadata((id, w: measure(...).width/1cm, h: ...))<bbox>` per element.
 - **x**: the *actual* horizontal position after parent flow, only for inline elements. Obtained by injecting `#context { let p = here().position(); [#metadata((id, x: p.x/1cm))<bbox>] }` right before the inline child, inside the page-rendered tree.
 - **y**: by convention, `bbox.y` of an inline element equals `ancestor_top_y - h/2` — the centre under the rule that the inline body's top sits at the line top of the nearest fixed ancestor. Equivalently, for a fixed ancestor with `_pos.y`, anchor multiplier `v_mul`, and measured height `h`, its top edge in y-up slide coords is `_pos.y + (1 - v_mul) * h`; this value is threaded down through `_assign` as `ancestor_top_y`. This is what makes `shift((0, 0))` on an inline element a true visual no-op: freezing `_pos` to the measured anchor point and re-emitting overlaps the inline rendering. Typst's `here().position().y` returns the cursor baseline, not the line top, so it cannot be used directly.
 
@@ -347,7 +347,7 @@ Messages opt into rich markup per call with `extra={"markup": True, "highlighter
 
 ### Add an element type (e.g. `Square`)
 
-1. Add `class Square(Element)` to `elements/shapes.py` (for another shape) or create a new file (for a non-shape element). Define `__init__` with size/style and override `_copy(mapping)` to copy your fields.
+1. Add `class Square(Element)` to `elements/shapes.py` (for another shape) or create a new file (for a non-shape element). Define `__init__` with size/style and override `_copy(mapping)` to copy your fields. Set `_intrinsic_size = True` when `get_width` / `get_height` come from the element's own geometry.
 2. Re-export from `elements/__init__.py` and `mate/__init__.py`.
 3. In `backends/typst.py`, add the dispatch in `_bare`, `_shape_markup` (for shapes), and the `_render_node` of both renderer and measurer (the `isinstance` dispatch lives there because the backend is the one that knows how to translate each type). Update the `_render_placed` cascade guard (`isinstance(el, (Rectangle, Circle, Ellipse))`) if your element carries its own fill.
 

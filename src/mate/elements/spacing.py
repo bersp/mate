@@ -25,6 +25,8 @@ class VSpace(Element):
         See ``height`` parameter.
     """
 
+    _intrinsic_size = True
+
     def __init__(
         self,
         height: float,
@@ -83,6 +85,8 @@ class HSpace(Element):
     width : float
         See ``width`` parameter.
     """
+
+    _intrinsic_size = True
 
     def __init__(
         self,

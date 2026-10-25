@@ -4,7 +4,6 @@ from typing import Literal
 
 from ..core.element import Anchor, Element, anchor_offsets, measure_all
 from ..core.vec import Vec, VecLike
-from ..elements.shapes import Circle, Curve, Ellipse, Line, Polygon, Rectangle
 from ..elements.spacing import HSpace, VSpace
 
 # Fraction of the region's horizontal extent at which an element's
@@ -84,7 +83,8 @@ def arrange(
     Performance
     -----------
     The intrinsic-size primitives (the shapes and the spacers, see
-    :data:`_INTRINSIC_SIZE`) report their dimensions without measuring;
+    :attr:`~mate.core.element.Element._intrinsic_size`) report their
+    dimensions without measuring;
     every other element needs a measured bbox and is collected into a
     single batched :func:`measure_all` pass, so the whole call spends at
     most one Typst query regardless of N.
@@ -98,7 +98,7 @@ def arrange(
     anchor_pos = Vec(pos)
     stack_h_mul, stack_v_mul = anchor_offsets(anchor)
 
-    pending = [el for el in elements if not isinstance(el, _INTRINSIC_SIZE)]
+    pending = [el for el in elements if not el._intrinsic_size]
     if pending:
         measure_all(pending)
 
@@ -179,5 +179,4 @@ def _arrange_row(
 
 Direction = Literal["column", "row"]
 
-_INTRINSIC_SIZE = (Rectangle, Circle, Ellipse, Line, Polygon, Curve, VSpace, HSpace)
 _SPACER = (VSpace, HSpace)

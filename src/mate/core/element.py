@@ -306,6 +306,11 @@ class Element:
     on into its children. Setting the field on the node itself writes.
     """
 
+    _intrinsic_size: bool = False
+    """Whether :meth:`get_width` and :meth:`get_height` come from the
+    element's own geometry, matching its measured size without a Typst query.
+    """
+
     def __init__(
         self,
         *,
