@@ -9,6 +9,7 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Iterable
 
+import numpy as np
 import typst
 
 from ..config import config
@@ -721,17 +722,16 @@ def _polygon_markup(el: Polygon) -> str:
     return f"#polygon(fill: {fill}, stroke: {stroke}, {verts})"
 
 
-def _curve_extent(el: Curve) -> tuple[float, float, float, float]:
-    """Return ``(left, top, width, height)`` of the control-point bbox of ``el``."""
-    points = el._all_points()
-    left = min(p.x for p in points)
-    top = max(p.y for p in points)
-    return left, top, max(p.x for p in points) - left, top - min(p.y for p in points)
+def _points_extent(points: np.ndarray) -> tuple[float, float, float, float]:
+    """Return ``(left, top, width, height)`` of the box bounding an ``(N, 2)`` array."""
+    left = float(points[:, 0].min())
+    top = float(points[:, 1].max())
+    return left, top, float(points[:, 0].max()) - left, top - float(points[:, 1].min())
 
 
 def _curve_space_markup(el: Curve) -> str:
     """Emit an empty box matching the box of :func:`_curve_markup`, without the path."""
-    _, _, width, height = _curve_extent(el)
+    _, _, width, height = _points_extent(np.array(el._all_points()))
     return f"#box(width: {width}cm, height: {height}cm)"
 
 
@@ -745,27 +745,31 @@ def _curve_markup(el: Curve) -> str:
     native ``measure`` of a curve pins the box to the curve's origin and
     drops extents on the negative side.) The path lies within the convex
     hull of its control points, the box that bounds it.
+
+    The points are mapped in one array operation and handed out in
+    segment order, the order of ``Curve._all_points``.
     """
     fill = _typst_fill(el.fill_color, el.fill_opacity)
     stroke = _typst_stroke(el)
-    left, top, width, height = _curve_extent(el)
-
-    def loc(p) -> str:
-        return _local_point(p, left, top)
+    points = np.array(el._all_points())
+    left, top, width, height = _points_extent(points)
+    locs = iter(
+        [
+            f"({x}cm, {y}cm)"
+            for x, y in zip((points[:, 0] - left).tolist(), (top - points[:, 1]).tolist())
+        ]
+    )
 
     parts: list[str] = [f"fill: {fill}", f"stroke: {stroke}"]
     for seg in el.segments:
         if isinstance(seg, MoveTo):
-            parts.append(f"curve.move({loc(seg.point)})")
+            parts.append(f"curve.move({next(locs)})")
         elif isinstance(seg, LineTo):
-            parts.append(f"curve.line({loc(seg.point)})")
+            parts.append(f"curve.line({next(locs)})")
         elif isinstance(seg, CubicTo):
-            parts.append(
-                f"curve.cubic({loc(seg.control_start)}, "
-                f"{loc(seg.control_end)}, {loc(seg.point)})"
-            )
+            parts.append(f"curve.cubic({next(locs)}, {next(locs)}, {next(locs)})")
         elif isinstance(seg, QuadTo):
-            parts.append(f"curve.quad({loc(seg.control)}, {loc(seg.point)})")
+            parts.append(f"curve.quad({next(locs)}, {next(locs)})")
         elif isinstance(seg, Close):
             parts.append("curve.close()")
     return (
