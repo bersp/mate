@@ -28,6 +28,12 @@ _TOLERANCE = 0.01  # cm
 # Overlaps smaller than this are below what a reader sees.
 _MIN_AREA = 0.01  # cm2
 
+# A paragraph that loses a line shrinks by a line box and its leading; an
+# inline formula changes a line's height by a few hundredths of a cm. Half the
+# font size tells the two apart.
+_LOST_LINE_FRACTION = 0.5
+_PT_TO_CM = 2.54 / 72.0
+
 # Characters of an element's text kept in a report line.
 _DESCRIPTION_LENGTH = 30
 
@@ -505,9 +511,9 @@ def find_widows(elements: Iterable[Element], min_words: int) -> list[Widow]:
 
     widows: list[Widow] = []
     for text, words, shortened in trials:
-        height = text.get_height()
+        lost_line = text.get_height() - _LOST_LINE_FRACTION * text.fontsize * _PT_TO_CM
         for count, clone in shortened:
-            if clone.get_height() < height - _TOLERANCE:
+            if clone.get_height() < lost_line:
                 widows.append((text, count, " ".join(words[-count:])))
                 break
     return widows
