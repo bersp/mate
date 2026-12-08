@@ -780,8 +780,11 @@ The two lines above differ in reach:
   slide.
 - A region's anchor, size or gap is read when the slide is arranged, at the end
   of the slide: the change applies to the whole slide, content above the fence
-  included, and it resets when the next slide opens. `set_anchor_default` makes
-  it the deck's default instead.
+  included. A paragraph takes its wrap width and line gap from the region when
+  it is added, and those follow the fence. The anchor resets when the next
+  slide opens (`set_anchor_default` makes it the deck's default instead); size
+  and gap hold for the rest of the deck. Write the old value back when the
+  change is meant for one slide.
 
 ### Figure files
 
@@ -939,8 +942,9 @@ centred in `content` still leaves a band of empty space under the title. A `> vs
 **`> vspace` sets the separation where the region's gap is wrong.** The spacer
 replaces the region's usual gap at that point, it does not add to it. Reach for
 it around equations, before a closing statement, and between a figure and its
-caption. The spacer replaces the gap: a value at or below the region's
-`arrange_gap` (0.25 cm in `content`) changes nothing at all. A spacer is an
+caption. A value below the region's `arrange_gap` (0.25 cm in `content`)
+tightens the space at that point, which makes it the tool for a slide a few
+millimetres too full. A spacer is an
 element of the stack: one left at the end still counts toward the stack's
 height, which shows up when the region is anchored at its centre or its
 bottom.
