@@ -771,7 +771,7 @@ def _curve_markup(el: Curve) -> str:
         elif isinstance(seg, QuadTo):
             parts.append(f"curve.quad({next(locs)}, {next(locs)})")
         elif isinstance(seg, Close):
-            parts.append("curve.close()")
+            parts.append('curve.close(mode: "straight")')
     return (
         f"#box(width: {width}cm, height: {height}cm)"
         f"[#curve({', '.join(parts)})]"
