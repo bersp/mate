@@ -352,20 +352,38 @@ def _leaves(el: Element, out: list[Element]) -> None:
         _leaves(child, out)
 
 
-def _inline_words(nodes: list[Inline]) -> list[str]:
-    """Return the words of an inline token list; a code or math span is one word."""
-    words: list[str] = []
+def _inline_words(nodes: list[Inline], out: list[str], glued: bool) -> bool:
+    """Append the words of an inline token list to ``out``; return whether the last is open.
+
+    A word runs across nodes with no whitespace between them (``$x$:``,
+    ``*word*.``), and a code or math span is one piece of the word it sits in.
+    ``glued`` says whether the first piece continues the last word of ``out``;
+    the return value says the same of whatever follows ``nodes``.
+    """
     for node in nodes:
         match node:
             case TextRun(text):
-                words.extend(text.split())
+                pieces = re.split(r"(\s+)", text)
             case Bold(children) | Italic(children):
-                words.extend(_inline_words(children))
-            case Code(text):
-                words.append(f"`{text}`")
+                glued = _inline_words(children, out, glued)
+                continue
+            case Code(code):
+                pieces = [f"`{code}`"]
             case Math(raw, _):
-                words.append(f"${raw}$")
-    return words
+                pieces = [f"${raw}$"]
+            case _:
+                continue
+        for piece in pieces:
+            if not piece:
+                continue
+            if piece.isspace():
+                glued = False
+            elif glued:
+                out[-1] += piece
+            else:
+                out.append(piece)
+                glued = True
+    return glued
 
 
 def _words(text: Text) -> list[str]:
@@ -373,8 +391,9 @@ def _words(text: Text) -> list[str]:
     leaves: list[Element] = []
     _leaves(text, leaves)
     words: list[str] = []
+    glued = False
     for leaf in leaves:
-        words.extend(_inline_words(parse_markup(leaf.content)))
+        glued = _inline_words(parse_markup(leaf.content), words, glued)
     return words
 
 
@@ -389,40 +408,54 @@ def _has_line_break(text: Text) -> bool:
     )
 
 
-def _drop_words(nodes: list[Inline], count: int) -> tuple[list[Inline], int]:
-    """Return ``nodes`` without its last ``count`` words, and the count still owed.
+def _drop_words(
+    nodes: list[Inline], count: int, inside: bool
+) -> tuple[list[Inline], int, bool]:
+    """Return ``nodes`` without its last ``count`` words, the count still owed, and the cut's state.
 
-    An emphasis emptied by the removal goes with its content, which keeps the
-    markup balanced. A shortened run is cut at a word boundary, keeping the
-    whitespace that separates it from the node before it.
+    Words are those of :func:`_inline_words`: one running across nodes goes
+    whole. ``inside`` says whether the cut coming in from the right sits inside
+    a word, whose rest goes too without counting again; the third value says
+    the same of the cut going out to the left. An emphasis emptied by the
+    removal goes with its content, which keeps the markup balanced. A
+    shortened run is cut at a word boundary, keeping the whitespace that
+    separates it from the node before it.
     """
     kept: list[Inline] = []
     for node in reversed(nodes):
-        if count == 0:
+        if count == 0 and not inside:
             kept.append(node)
             continue
         match node:
             case TextRun(text):
-                starts = [m.start() for m in _WORD.finditer(text)]
-                if len(starts) <= count:
-                    count -= len(starts)
-                    continue
-                kept.append(TextRun(text[: starts[len(starts) - count]]))
-                count = 0
+                if text[-1:].isspace():
+                    inside = False
+                cut = len(text)
+                for word in reversed(list(_WORD.finditer(text))):
+                    if not inside:
+                        if count == 0:
+                            break
+                        count -= 1
+                    cut = word.start()
+                    inside = cut == 0
+                if cut:
+                    kept.append(TextRun(text[:cut]))
             case Bold(children):
-                inner, count = _drop_words(children, count)
+                inner, count, inside = _drop_words(children, count, inside)
                 if inner:
                     kept.append(Bold(inner))
             case Italic(children):
-                inner, count = _drop_words(children, count)
+                inner, count, inside = _drop_words(children, count, inside)
                 if inner:
                     kept.append(Italic(inner))
             case Code() | Math():
-                count -= 1
+                if not inside:
+                    count -= 1
+                inside = True
             case _:
                 kept.append(node)
     kept.reverse()
-    return kept, count
+    return kept, count, inside
 
 
 def _without_last_words(text: Text, count: int) -> Text:
@@ -431,10 +464,11 @@ def _without_last_words(text: Text, count: int) -> Text:
     leaves: list[Element] = []
     _leaves(clone, leaves)
     owed = count
+    inside = False
     for leaf in reversed(leaves):
-        if owed == 0:
+        if owed == 0 and not inside:
             break
-        nodes, owed = _drop_words(parse_markup(leaf.content), owed)
+        nodes, owed, inside = _drop_words(parse_markup(leaf.content), owed, inside)
         leaf.content = inlines_to_markdown(nodes)
     return clone
 
