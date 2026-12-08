@@ -120,8 +120,10 @@ A deck is one Markdown file. `mate deck.md` writes `deck.pdf` next to it.
 2. Write the deck.
 3. Build with the checks on: `mate deck.md --warn`.
 4. Render every page to an image (`mate deck.md --png --out .mate_cache`) and
-   look at every one of them (section 9).
+   look at every one of them (section 9). `--png` writes the images in place of
+   the PDF.
 5. Note every defect in one pass, fix them in a single edit, render again.
+6. After the last edit, build the PDF: `mate deck.md`.
 
 Before step 2, the deck needs three things from the user: the material that goes
 on the slides, where the images and figures live, and the template. The content
@@ -1451,7 +1453,8 @@ These are the ones to check by reading the file and the rendered pages.
 
 ## 12. Before you finish
 
-- The deck builds: `mate deck.md` exits clean.
+- The PDF was built after the last edit: `mate deck.md`, without `--png`,
+  exits clean.
 - The build log names every slide the file carries. A missing one is a fence
   swallowing the rest of the deck.
 - No `> draw layout` left in the file.
