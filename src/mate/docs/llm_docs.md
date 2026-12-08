@@ -985,13 +985,16 @@ reported, and everything the template's `background()` draws is left out of
 the check, footer rules included. An arrow meeting a box very obliquely can
 still touch it with the far wing; `gap=` on that arrow moves it clear. The widow report reads the
 prose: titles, covers, code, equations and a paragraph broken by hand are left
-out. The report is advice, not an error: in a narrow grid column the wrap is
-not steerable by rewording, and a hard line break (`\` at the end of a line)
-before the last words settles it, or the warning is left standing.
+out. A reported widow is fixed by rewording the paragraph; where rewording
+cannot move the break, a hard line break (`\` at the end of a line) before the
+last words settles it. An inline formula counts as one word, and a word glued
+to it (`$x$:`) is part of that word: a last line holding a word or two and a
+wide formula passes the check.
 
 **Look at the pages before handing the deck over.** The checks catch what they
 name and nothing else: an image that pushes its caption off the slide, a wide
-equation reaching into the margin, a long title crowding the body. Render every
+equation reaching into the margin, a long title crowding the body, a paragraph
+ending in a line of a word or two or a lone formula. Render every
 page to an image and open every one of them:
 
 ```bash
@@ -1463,7 +1466,8 @@ These are the ones to check by reading the file and the rendered pages.
   swallowing the rest of the deck.
 - No `> draw layout` left in the file.
 - The pages were rendered with `--png` and every one of them was looked at:
-  nothing runs past its region or off the slide. Check the figure slides first,
+  nothing runs past its region or off the slide, and no paragraph ends in a
+  line of a word or two or a lone formula. Check the figure slides first,
   an oversized image is the usual cause and it takes the caption with it.
 - The images rendered with `--png` are deleted, unless the user asked for
   them.
