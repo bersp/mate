@@ -7,13 +7,14 @@ heading that is the slide's first block is its subtitle. Every other construct
 becomes a body block. Supported v1 content: paragraphs with inline
 bold/italic/code, ``||`` reveal markers (escapable as ``\||``), hard line
 breaks (a trailing backslash or two trailing spaces before a newline),
-Typst-style ``$...$`` and ``$$...$$`` math, bullet and ordered lists (nested),
-in-body headings, fenced code blocks (``python mate`` runs as Python,
-``markdown <name>`` is a directive body, anything else is displayed code),
-and blockquotes that call a presentation method, one ``> method name : args``
-(or no-arg ``> method name``) call per line. Math spans are carved out before
-emphasis parsing so their ``*``/``_`` are not consumed as markup. Unsupported
-constructs raise at parse time.
+Typst-style ``$...$`` and ``$$...$$`` math, bullet and ordered lists (a nested
+list follows its item's text), in-body headings, fenced code blocks
+(``python mate`` runs as Python, ``markdown <name>`` is a directive body,
+anything else is displayed code), and blockquotes that call a presentation
+method, one ``> method name : args`` (or no-arg ``> method name``) call per line.
+Math spans are carved out before emphasis parsing so their ``*``/``_`` are not
+consumed as markup. Text in angle brackets is literal text: no HTML and no
+autolinks. Unsupported constructs raise at parse time.
 """
 
 from __future__ import annotations
@@ -61,9 +62,12 @@ def _tokenize(text: str) -> SyntaxTreeNode:
     The ``text_join`` rule is disabled: backslash-escaped characters and HTML
     entities then reach the fold as separate ``text_special`` nodes, keeping
     an escaped ``\||`` distinguishable from a literal ``||`` reveal marker.
+    The ``html_block``, ``html_inline`` and ``autolink`` rules are disabled:
+    text in angle brackets (a tag, a comment, a URL or an email address) is
+    literal text.
     """
     md = MarkdownIt("commonmark").use(dollarmath_plugin)
-    md.disable("text_join")
+    md.disable(["text_join", "html_block", "html_inline", "autolink"])
     return SyntaxTreeNode(md.parse(text))
 
 
@@ -299,6 +303,24 @@ def _fold_blockquote(node: SyntaxTreeNode) -> list[MethodCall]:
 
 
 def _fold_list_item(node: SyntaxTreeNode) -> ListItem:
+    """Fold a list item into a :class:`ListItem` whose first block is its text.
+
+    An item whose first block is a list (``- 1. x``, ``- - x``) raises
+    :class:`ValueError` quoting the item and the same item with its inner
+    marker escaped, which keeps that marker as text.
+    """
+    if node.children and node.children[0].type in ("bullet_list", "ordered_list"):
+        inner = node.children[0].children[0]
+        text = ""
+        if inner.children and inner.children[0].type == "paragraph":
+            text = inner.children[0].children[0].content.split("\n")[0]
+        line = f"{node.markup} {inner.info}{inner.markup} {text}".rstrip()
+        escaped = f"{node.markup} {inner.info}\\{inner.markup} {text}".rstrip()
+        raise ValueError(
+            f"a list item cannot open with a nested list, got {line!r}: write "
+            f"the item's text before the inner marker, or write '{escaped}' to "
+            "keep the marker as text"
+        )
     blocks: list[Block] = []
     for child in node.children:
         if child.type == "blockquote":
