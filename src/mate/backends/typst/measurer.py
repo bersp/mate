@@ -6,6 +6,7 @@ from __future__ import annotations
 import atexit
 import hashlib
 import json
+import os
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -103,7 +104,6 @@ def _assert_fonts_available(fonts: set[str]) -> None:
         )
 
 
-_CACHE_MEASURE = Path(".mate_cache/measure.typ")
 _CACHE_MEASURE_DB = Path(".mate_cache/measure_cache.json")
 
 # Bumped whenever the measurement markup emitted for a size record changes, so
@@ -195,12 +195,21 @@ class MeasureCache:
         self._live[key] = (size[0], size[1])
 
     def save(self) -> None:
-        """Write the keys touched this run, replacing the file atomically."""
+        """Write the keys touched this run, replacing the file atomically.
+
+        The data is written to a temporary name of this process's own in the
+        same directory and moved into place: builds sharing the directory
+        each replace the whole file, and the file holds the keys of the last
+        one to save.
+        """
         self.path.parent.mkdir(parents=True, exist_ok=True)
         data = {key: [w, h] for key, (w, h) in self._live.items()}
-        tmp = self.path.with_suffix(".json.tmp")
-        tmp.write_text(json.dumps(data), encoding="utf-8")
-        tmp.replace(self.path)
+        partial = self.path.with_suffix(f".{os.getpid()}.partial.json")
+        try:
+            partial.write_text(json.dumps(data), encoding="utf-8")
+            os.replace(partial, self.path)
+        finally:
+            partial.unlink(missing_ok=True)
 
 
 _MEASURE_CACHE: MeasureCache | None = None
@@ -212,12 +221,6 @@ def _measure_cache() -> MeasureCache:
     if _MEASURE_CACHE is None:
         _MEASURE_CACHE = MeasureCache()
     return _MEASURE_CACHE
-
-
-def _write(path: Path, content: str) -> None:
-    """Write ``content`` to ``path``, creating parent dirs as needed."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content)
 
 
 def needs_inline_x(elements: list[Element]) -> bool:
@@ -244,10 +247,10 @@ class TypstMeasurer:
     """Backend measurer that fills ``_bbox`` over a list of root elements.
 
     The measurer is independent of slides and presentations: it is a
-    pure function of the element tree rooted at each entry of ``roots``. Generates an auxiliary ``.typ``
-    (at ``.mate_cache/measure.typ`` by default) and runs ``typst query`` on
-    it. The auxiliary document contains up to two regions, both
-    labeled ``<bbox>``:
+    pure function of the element tree rooted at each entry of ``roots``.
+    Builds the source of an auxiliary Typst document in memory and runs
+    ``typst query`` on it, with no file written. The auxiliary document
+    contains up to two regions, both labeled ``<bbox>``:
 
     1. A ``#context [...]`` block with one ``#metadata((id, w, h))``
        per element whose isolated size is not already in the persistent
@@ -282,9 +285,6 @@ class TypstMeasurer:
     ----------
     roots : list[Element]
         Top-level elements to measure (together with their subtrees).
-    path : str or Path, optional
-        Where to write the auxiliary document. Defaults to
-        ``.mate_cache/measure.typ``.
 
     Attributes
     ----------
@@ -298,13 +298,8 @@ class TypstMeasurer:
         parsed from the same output.
     """
 
-    def __init__(
-        self,
-        roots: list[Element],
-        path: str | Path = _CACHE_MEASURE,
-    ) -> None:
+    def __init__(self, roots: list[Element]) -> None:
         self.roots = roots
-        self.path = Path(path)
         self.elements: dict[int, Element] = {}
         self.sizes: dict[int, tuple[float, float]] = {}
         self.xs: dict[int, float] = {}
@@ -327,9 +322,8 @@ class TypstMeasurer:
         -----
         1. Walk every root and collect descendants into ``self.elements``.
         2. Resolve each isolated size from the element's own geometry or
-           from the cache; emit the auxiliary
-           ``.typ`` only for the missed sizes (plus the probe tree when
-           ``with_inline_x``).
+           from the cache; emit the auxiliary source only for the missed
+           sizes (plus the probe tree when ``with_inline_x``).
         3. Run ``typst query`` when anything was emitted, split the output
            into ``sizes`` / ``xs``, and record the missed sizes.
         4. Walk every root again to assign each element's bbox,
@@ -400,11 +394,10 @@ class TypstMeasurer:
         # The query is needed only for missed sizes or for the inline-x probes;
         # a fully cached size-only pass spawns no Typst process.
         if pending or with_inline_x:
-            _write(self.path, "\n".join(lines) + "\n")
             # Demux the records by which keys they carry. Size and x
             # records share the same `<bbox>` label because typst-query is
             # invoked once per measurement pass.
-            for e in self._query():
+            for e in self._query("\n".join(lines) + "\n"):
                 if "w" in e:
                     mid = e["id"]
                     size = (e["w"], e["h"])
@@ -422,8 +415,8 @@ class TypstMeasurer:
                 continue
             self._assign(el, ancestor_top_y=0.0)
 
-    def _query(self) -> list[dict[str, Any]]:
-        """Query the auxiliary document for ``<bbox>`` records via typst-py.
+    def _query(self, source: str) -> list[dict[str, Any]]:
+        """Query the auxiliary document ``source`` for ``<bbox>`` records via typst-py.
 
         Runs in-process against the bundled Typst compiler with system fonts
         ignored and ``_font_paths()`` on the font path. ``root="/"`` lets the
@@ -432,7 +425,7 @@ class TypstMeasurer:
         """
         try:
             out = typst.query(
-                str(self.path),
+                source.encode("utf-8"),
                 "<bbox>",
                 field="value",
                 ignore_system_fonts=True,
@@ -462,10 +455,9 @@ class TypstMeasurer:
                 + "#set page(margin: 0cm)\n"
                 + f"#context [ #metadata(measure([{bare}]).width/1cm)<bbox> ]\n"
             )
-            _write(self.path, probe)
             try:
                 typst.query(
-                    str(self.path),
+                    probe.encode("utf-8"),
                     "<bbox>",
                     field="value",
                     ignore_system_fonts=True,
