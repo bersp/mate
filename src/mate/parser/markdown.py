@@ -156,10 +156,7 @@ def _apply_directive_props(directive: Directive, node: SyntaxTreeNode) -> None:
     consuming template decides which are meaningful. A malformed line or an
     empty value raises :class:`ValueError`.
     """
-    content = node.children[0].children[0].content
-    for line in content.split("\n"):
-        if not line.strip():
-            continue
+    for line in _blockquote_lines(node, "'key: value' directive property"):
         key, sep, value = line.partition(":")
         key = key.strip()
         value = value.strip()
@@ -177,12 +174,17 @@ def _split_frontmatter(source: str) -> tuple[FrontMatter, str]:
     """Peel an optional leading ``---`` YAML block off ``source``.
 
     Returns the parsed :class:`FrontMatter` (empty when absent) and the
-    remaining Markdown body.
+    remaining Markdown body. A block that is not valid YAML raises
+    :class:`ValueError` carrying the YAML error.
     """
     match = _FRONTMATTER_RE.match(source)
     if match is None:
         return FrontMatter(), source
-    data = yaml.safe_load(match.group(1)) or {}
+    try:
+        # The leading newline aligns YAML's line numbers with the deck file's.
+        data = yaml.safe_load("\n" + match.group(1)) or {}
+    except yaml.YAMLError as error:
+        raise ValueError(f"the front matter is not valid YAML: {error}") from None
     return _build_frontmatter(data), source[match.end() :]
 
 
@@ -222,10 +224,16 @@ def _build_frontmatter(data: dict) -> FrontMatter:
     unknown = set(data) - {"templates", "config", "colors", "font_paths"}
     if unknown:
         raise ValueError(
-            f"Unknown front matter section(s): {sorted(unknown)}. "
+            f"Unknown front matter section(s): {sorted(unknown, key=str)}. "
             "Allowed: templates, config, colors, font_paths."
         )
-    colors = data.get("colors") or {}
+    colors = _frontmatter_section(
+        data,
+        "colors",
+        dict,
+        "a mapping of color names to hex strings",
+        'colors: {red: "#C95E61"}',
+    )
     for name, value in colors.items():
         if not isinstance(value, str):
             raise ValueError(
@@ -233,11 +241,45 @@ def _build_frontmatter(data: dict) -> FrontMatter:
                 f'(e.g. "{name}": "#E69875"), got {value!r}'
             )
     return FrontMatter(
-        templates=data.get("templates") or [],
-        config=data.get("config") or {},
+        templates=_frontmatter_section(
+            data, "templates", list, "a list of template names", "templates: [simple]"
+        ),
+        config=_frontmatter_section(
+            data,
+            "config",
+            dict,
+            "a mapping of config keys to values",
+            "config: {title.fontsize: 15}",
+        ),
         colors=colors,
-        font_paths=data.get("font_paths") or [],
+        font_paths=_frontmatter_section(
+            data,
+            "font_paths",
+            list,
+            "a list of font directories",
+            "font_paths: [../my_fonts]",
+        ),
     )
+
+
+def _frontmatter_section(
+    data: dict, name: str, kind: type, description: str, example: str
+) -> list | dict:
+    """Return front matter section ``name`` of ``data``, empty when absent.
+
+    The section is a ``kind`` (a list or a mapping) whose entries, or whose
+    keys, are strings; any other value raises :class:`ValueError` quoting it
+    with ``description`` and the ``example`` line to write instead.
+    """
+    value = data.get(name)
+    if value is None:
+        return kind()
+    if not isinstance(value, kind) or not all(isinstance(e, str) for e in value):
+        raise ValueError(
+            f"front matter {name!r} must be {description}, got {value!r}: "
+            f"write it as {example!r}"
+        )
+    return value
 
 
 def _fold_block(node: SyntaxTreeNode) -> Block:
@@ -292,34 +334,66 @@ def _fold_blockquote(node: SyntaxTreeNode) -> list[MethodCall]:
     is kept verbatim apart from stripping, and is empty when the line has no
     ``:``.
     """
-    content = node.children[0].children[0].content
     calls: list[MethodCall] = []
-    for line in content.split("\n"):
-        if not line.strip():
-            continue
+    for line in _blockquote_lines(node, "'method name : args' command"):
         name_part, _, args_part = line.partition(":")
         calls.append(MethodCall(name_part.strip().replace(" ", "_"), args_part.strip()))
     return calls
 
 
+def _blockquote_lines(node: SyntaxTreeNode, line_form: str) -> list[str]:
+    """Return the non-blank text lines of blockquote ``node``.
+
+    Each line is expected to be ``line_form``. An empty blockquote, or one
+    holding another construct (a list, a nested blockquote, a fence), raises
+    :class:`ValueError` quoting its first line and naming ``line_form``.
+    """
+    construct = next((c for c in node.children if c.type != "paragraph"), None)
+    if not node.children or construct is not None:
+        line = ">" if construct is None else f"> {_opening_line(construct)}"
+        raise ValueError(
+            f"a '>' line must be a {line_form}, got {line!r}: write one "
+            f"{line_form} per '>' line"
+        )
+    return [
+        line
+        for paragraph in node.children
+        for line in paragraph.children[0].content.split("\n")
+        if line.strip()
+    ]
+
+
 def _fold_list_item(node: SyntaxTreeNode) -> ListItem:
     """Fold a list item into a :class:`ListItem` whose first block is its text.
 
-    An item whose first block is a list (``- 1. x``, ``- - x``) raises
-    :class:`ValueError` quoting the item and the same item with its inner
-    marker escaped, which keeps that marker as text.
+    An item whose first block is not a text paragraph raises
+    :class:`ValueError` quoting the item's first line: an empty item (``-``),
+    an item opening with a command, a fence or a ``$$`` block, and an item
+    opening with a list (``- 1. x``, ``- - x``), whose message also gives the
+    item with its inner marker escaped, which keeps that marker as text.
     """
-    if node.children and node.children[0].type in ("bullet_list", "ordered_list"):
-        inner = node.children[0].children[0]
-        text = ""
-        if inner.children and inner.children[0].type == "paragraph":
-            text = inner.children[0].children[0].content.split("\n")[0]
-        line = f"{node.markup} {inner.info}{inner.markup} {text}".rstrip()
-        escaped = f"{node.markup} {inner.info}\\{inner.markup} {text}".rstrip()
+    first = node.children[0] if node.children else None
+    if first is None or first.type != "paragraph":
+        line = _opening_line(node)
+        marker = f"{node.info}{node.markup}"
+        if first is None:
+            raise ValueError(
+                f"a list item cannot be empty, got {line!r}: write the item's "
+                f"text after {marker!r}, or remove the item"
+            )
+        if first.type in ("bullet_list", "ordered_list"):
+            inner = first.children[0]
+            text = _opening_line(inner.children[0]) if inner.children else ""
+            escaped = f"{marker} {inner.info}\\{inner.markup} {text}".rstrip()
+            raise ValueError(
+                f"a list item cannot open with a nested list, got {line!r}: write "
+                f"the item's text before the inner marker, or write '{escaped}' "
+                "to keep the marker as text"
+            )
         raise ValueError(
-            f"a list item cannot open with a nested list, got {line!r}: write "
-            f"the item's text before the inner marker, or write '{escaped}' to "
-            "keep the marker as text"
+            f"a list item must open with its text, got {line!r}: write the "
+            f"item's text after {marker!r} and indent {_opening_line(first)!r} "
+            "under it"
         )
     blocks: list[Block] = []
     for child in node.children:
@@ -328,6 +402,26 @@ def _fold_list_item(node: SyntaxTreeNode) -> ListItem:
         else:
             blocks.append(_fold_block(child))
     return ListItem(blocks)
+
+
+def _opening_line(node: SyntaxTreeNode) -> str:
+    """Rebuild the first source line of block ``node`` from its tokens.
+
+    A list item or a blockquote is its marker followed by the opening line of
+    its first block; a list is the opening line of its first item.
+    """
+    match node.type:
+        case "paragraph" | "heading":
+            text = node.children[0].content.split("\n")[0] if node.children else ""
+            return f"{node.markup} {text}".strip()
+        case "fence":
+            return f"{node.markup}{node.info}"
+        case "list_item" | "blockquote":
+            first = _opening_line(node.children[0]) if node.children else ""
+            return f"{node.info}{node.markup} {first}".rstrip()
+        case "bullet_list" | "ordered_list":
+            return _opening_line(node.children[0])
+    return node.markup or node.content.split("\n")[0]
 
 
 def _inlines_of(node: SyntaxTreeNode) -> list[Inline]:
