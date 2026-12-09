@@ -3,6 +3,7 @@ and :class:`TypstError` every Typst compile and query uses."""
 
 from __future__ import annotations
 
+import re
 import string
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
@@ -98,12 +99,69 @@ def _user_preamble() -> str:
 RenderNode = Callable[["Element", bool], str]
 
 
-_TYPST_SPECIAL = set("\\`*_$#[]")
+# Characters backslash-escaped wherever they occur in literal text: each opens a
+# Typst markup construct (escape, raw, strong, emphasis, math, code, content
+# block, label, reference, no-break space). The backslash comes first: escaping
+# it after the others doubles the backslashes they gain.
+_TYPST_ESCAPED_CHARACTERS = "\\`*_$#[]<@~"
+
+# A `//` that opens a Typst line comment: every one but the `//` of an
+# `http://` or `https://` link, which Typst reads as a link.
+_LINE_COMMENT = re.compile(r"(?<!http:)(?<!https:)/(?=/)")
+
+# A list, enum, term or heading marker opening a line: an indent of spaces and
+# tabs, then `-`, `+`, `/` or a run of `=` followed by whitespace (group 2), or
+# digits followed by a dot and whitespace (group 3).
+_LINE_START_MARKER = re.compile(
+    r"^([ \t]*)(?:([-+/]|=+)(?=\s)|([0-9]+)(?=\.\s))", re.MULTILINE
+)
+
+# The characters a line holding a :data:`_LINE_START_MARKER` can open with.
+_LINE_START_MARKER_OPENINGS = " \t-+/=0123456789"
+
+# The opening of text that Typst reads as a continuation of an embedded
+# `#strong[...]` or `#emph[...]` call right before it: arguments, a `;` that
+# ends the call and is consumed, or a field access.
+_CALL_CONTINUATION = re.compile(r"[(;]|\.(?=[^\W\d])")
 
 
-def _escape_char(c: str) -> str:
-    """Backslash-escape ``c`` if it has special meaning in Typst markup."""
-    return f"\\{c}" if c in _TYPST_SPECIAL else c
+def _escape_line_start_marker(match: re.Match[str]) -> str:
+    """Escape the marker :data:`_LINE_START_MARKER` matched, keeping its text."""
+    indent, symbol, digits = match.groups()
+    if symbol is not None:
+        return f"{indent}\\{symbol}"
+    return f"{indent}{digits}\\"
+
+
+def _text_run_to_typst(
+    text: str, at_line_start: bool, follows_function_call: bool
+) -> str:
+    """Emit literal ``text`` as Typst markup that renders exactly ``text``.
+
+    Every character in :data:`_TYPST_ESCAPED_CHARACTERS` is backslash-escaped,
+    as are the ``//`` of a line comment, the ``?`` of a ``-?`` soft hyphen, and
+    a list, enum, term or heading marker that opens a line: ``at_line_start``
+    says the text opens one, and every newline in it opens another. With
+    ``follows_function_call`` the text comes right after an embedded
+    ``#strong[...]`` or ``#emph[...]``, and an opening Typst reads as part of
+    that call is escaped too. Typst's typographic shorthands (smart quotes,
+    ``--`` and ``---`` dashes, ``...``, a ``-`` before a digit as a minus sign)
+    and its ``http://`` links stay active.
+    """
+    out = text
+    for c in _TYPST_ESCAPED_CHARACTERS:
+        if c in out:
+            out = out.replace(c, "\\" + c)
+    if "//" in out:
+        out = _LINE_COMMENT.sub(r"\\/", out)
+    if "-?" in out:
+        out = out.replace("-?", "-\\?")
+    if "\n" in out or (at_line_start and out[:1] in _LINE_START_MARKER_OPENINGS):
+        head, newline, tail = ("", "", out) if at_line_start else out.partition("\n")
+        out = head + newline + _LINE_START_MARKER.sub(_escape_line_start_marker, tail)
+    if follows_function_call and _CALL_CONTINUATION.match(out):
+        out = "\\" + out
+    return out
 
 
 # Verbatim emission: every ASCII punctuation character is backslash-escaped
@@ -138,17 +196,25 @@ def _markdown_to_typst(s: str) -> str:
     ``**bold**`` / ``*italic*`` / ``_italic_`` become ``#strong[...]`` /
     ``#emph[...]``, which hold mid-word; ``` `code` ``` and ``$math$`` keep
     their verbatim bodies, a hard line break becomes Typst's ``\`` line break,
-    and every literal character is Typst-escaped when special.
+    and literal text goes through :func:`_text_run_to_typst`.
     """
     return _inline_to_typst(parse_markup(s))
 
 
 def _inline_to_typst(nodes: list[Inline]) -> str:
-    """Emit the Typst markup for a list of inline tokens."""
+    """Emit the Typst markup for a list of inline tokens.
+
+    The tokens open a content block, which opens a line; a hard line break
+    opens the next one.
+    """
     out: list[str] = []
+    at_line_start = True
+    follows_function_call = False
     for node in nodes:
         if isinstance(node, TextRun):
-            out.append("".join(_escape_char(c) for c in node.text))
+            out.append(
+                _text_run_to_typst(node.text, at_line_start, follows_function_call)
+            )
         elif isinstance(node, Bold):
             out.append(f"#strong[{_inline_to_typst(node.children)}]")
         elif isinstance(node, Italic):
@@ -159,6 +225,8 @@ def _inline_to_typst(nodes: list[Inline]) -> str:
             out.append(f"$ {node.raw} $" if node.display else f"${node.raw}$")
         elif isinstance(node, LineBreak):
             out.append("\\\n")
+        at_line_start = isinstance(node, LineBreak)
+        follows_function_call = isinstance(node, (Bold, Italic))
     return "".join(out)
 
 
