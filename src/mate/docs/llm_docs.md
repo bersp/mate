@@ -69,6 +69,7 @@ Text in the left cell.
 | `> region : "name"` | `anchor=` for this slide |
 | `> grid : [["a", "b"]]` | `hgap`, `vgap`, `width_ratios`, `height_ratios`, `anchors` |
 | `> add image : "f.png"` | `width`/`height` in cm or `"80%"`, `region`, `floating`, `pos`, `anchor`, `id` |
+| `> add video : "clip.mp4"` | as `> add image`, plus `preview`, `autoplay`, `loop`, `muted`, `controls`, `embed` |
 | `> add mate figure : "f.py"` | `region`, `floating`, `pos`, `anchor`, `id` |
 | `> add : Circle(0.5, pos=(0, 1))` | any element; `region=` stacks it |
 | `> add text : "words"` | `region`, `align`, any `Text` keyword |
@@ -96,6 +97,7 @@ mate --info deck.md                    # what this deck can name
 mate deck.md --warn                    # build with every check on
 mate deck.md --out build               # write the PDF in another directory
 mate deck.md --png --out .mate_cache   # one PNG per page, written there
+mate deck.md --html                    # one HTML file that plays the videos
 mate deck.md --figure f.py             # preview a figure file under the deck's palette
 ```
 
@@ -123,7 +125,9 @@ A deck is one Markdown file. `mate deck.md` writes `deck.pdf` next to it.
    look at every one of them (section 9). `--png` writes the images in place of
    the PDF.
 5. Note every defect in one pass, fix them in a single edit, render again.
-6. After the last edit, build the PDF: `mate deck.md`.
+6. After the last edit, build the PDF: `mate deck.md`. A deck with videos also
+   gets its HTML, `mate deck.md --html`: the PDF shows each video as its
+   preview image (section 9, "Videos").
 
 Before step 2, the deck needs three things from the user: the material that goes
 on the slides, where the images and figures live, and the template. The content
@@ -136,8 +140,9 @@ a template made for the talk once the first version is done. A deck on `flow`
 opens with the values that change its look, commented out, and the first version
 ends with that offer (section 10, "A template for this deck").
 
-A 25-slide deck of text and images builds in about two seconds (measurements are
-cached under `.mate_cache/`, which is safe to delete). Drawings are where the
+A 25-slide deck of text and images builds in about two seconds (measurements and
+the first frames of videos are cached under `.mate_cache/`, which is safe to
+delete). Drawings are where the
 cost shows: a page carrying a few thousand shapes adds about a second of its own,
 and merging repeated shapes into fewer elements is what keeps a generated figure
 quick. Build after every change, and read the
@@ -311,6 +316,7 @@ is one call; a blockquote can hold several.
 | `> region : "left"` | `name`, `anchor=None` (the anchor override lasts for this slide) |
 | `> grid : [["l", "r"]]` | `template`, `region="active"`, `hgap`, `vgap`, `width_ratios`, `height_ratios`, `anchors` |
 | `> add image : "f.png"` | `path`, `region`, `floating`, `width`, `height`, plus `align`, `crop`, `id`, `pos`, `anchor`, `z_order` |
+| `> add video : "clip.mp4"` | `path`, `region`, `floating`, `width`, `height`, `preview`, plus `autoplay`, `loop`, `muted`, `controls`, `embed`, `align`, `id`, `pos`, `anchor`, `z_order` (section 9, "Videos") |
 | `> add mate figure : "f.py"` | `path`, `region`, `floating`, `pos`, `anchor`, plus `align`, `id`, `z_order` |
 | `> add : Circle(0.5, pos=(0, 1))` | `element`, `region=None` (no region means the element floats at its own `pos`) |
 | `> add text : "words"` | `text`, `region`, `floating`, `align`, plus any `Text` keyword |
@@ -325,7 +331,8 @@ is one call; a blockquote can hold several.
 percentage on `width` is that fraction of the region's **width** and on `height`
 that fraction of its **height**; the side left free follows the file's aspect
 ratio and can run past the region without a word. With neither given the image
-fills the region, all of it, and anything stacked after it lands outside.
+fills the region, all of it, and anything stacked after it lands outside. A
+video sizes the same way, on the aspect ratio of its preview.
 
 ## 5. Text, math, lists, code
 
@@ -620,10 +627,11 @@ file of its own.
 | `Arrow(start, end)` | two points | `tip=` and `tail=` take `TriangleTip()`, `HookTip()` or `BarTip()`; with none given the tip is the marker `arrow.tip` names. The drawn ends stop `gap=` cm short of the points (`arrow.gap`, 0.15 by default), clear of the boxes they aim at |
 | `Text("words")` | the source string | the markup of section 5 works here |
 | `Image("f.png")` | the path | `width=` / `height=` in cm, `crop=(x, y, w, h)` in fractions of the file |
+| `Video("clip.mp4")` | the path | `width=` / `height=` in cm, `preview=` and the playback options of section 9 ("Videos") |
 | `Group([...])` | the children | takes `anchor=` and `align=`, never `pos=` |
 | `VSpace(h)`, `HSpace(w)` | the size in cm | draws nothing and holds a box |
 
-`Rectangle`, `Circle`, `Ellipse`, `Text` and `Image` sit at a `pos=` with an
+`Rectangle`, `Circle`, `Ellipse`, `Text`, `Image` and `Video` sit at a `pos=` with an
 `anchor=`, one of the nine names in section 6. `Line`, `Polygon`, `Curve` and
 `Arrow` carry their geometry as points in the frame they are added to and take
 neither: the points are the position, and `move_to` relocates one. Every element
@@ -1012,6 +1020,83 @@ Render every page at once, note every defect in one pass, fix them in a single
 edit, and render once more to confirm. Chasing one defect per rebuild costs
 several times as much. Every reveal step is a page someone sees: check that the
 first one is not blank and the last one is not crowded.
+
+### Videos
+
+```markdown
+> add video : "clip.mp4", width="80%"
+```
+
+`> add video` places a video the way `> add image` places an image: the same
+`region`, `floating`, `pos`, `width`, `height`, `align` and `id`, `"<n>%"`
+extents included, and a video with no size fills the region. `Video("clip.mp4")`
+is the same element in a `python mate` fence. A video takes no `crop` and no
+`> mask image`.
+
+The video plays in the HTML output. Everywhere else, the PDF and the PNG pages
+included, it is a still image, its preview: the file `preview="frame.png"`
+names, or the video's first frame when none is given. The first frame needs
+`ffmpeg` installed, and without it the build raises; `preview=` builds the deck
+without ffmpeg. In the HTML the preview shows in the video's place until it
+plays. The pages rendered with `--png` show it at its size and place, and are
+reviewed like any other.
+
+Five playback options, each a keyword on the line and a config key that sets
+it for the deck:
+
+| argument | config key | default | what it does |
+|---|---|---|---|
+| `autoplay` | `video.autoplay` | `True` | starts the video when its slide shows |
+| `loop` | `video.loop` | `True` | restarts it at the end |
+| `muted` | `video.muted` | `False` | plays it without sound |
+| `controls` | `video.controls` | `True` | shows the player controls |
+| `embed` | `video.embed` | `True` | stores the video inside the HTML file |
+
+`video.align` is the default `align`, `"center"`. A deck-wide value goes in the
+front matter like any other key:
+
+```yaml
+config:
+  video.muted: true
+```
+
+`mate deck.md --html` writes `deck.html`, one file holding every page and the
+videos themselves, which opens in a browser. `embed=False` keeps a video out of
+the file and refers to it by its path relative to the HTML file: the two travel
+together. It is the setting for a large video. `--html` and `--png` do not
+combine.
+
+In the browser the arrow keys, Space, PageUp and PageDown step through the
+pages, Home and End jump to the first and the last, and `f` toggles full
+screen. A click or a tap on the left third of the page goes back and anywhere
+else forward, and a swipe does the same on a touch screen. A video keeps playing
+across the reveal steps of its slide and starts over when the slide is entered
+again. A video with controls takes its own clicks; one without them is clicked
+through like the rest of the slide.
+
+- A video with sound does not start by itself before the first key press or
+  click in the page, a browser rule. On the first page shown it waits for one;
+  a `muted=True` video starts anyway.
+- Safari does not play the videos in place. Chrome and Firefox do.
+- A video given both `width` and `height` at another aspect ratio is cropped to
+  that box, like its preview.
+- The formats are the ones the browser plays: `.mp4` (H.264) and `.webm`. A
+  file whose extension does not name a video type raises when the HTML is
+  written.
+
+The defaults suit a clip that plays on its own, with sound and controls. Before
+finishing a deck with videos, ask the user whether they suit each video or what
+to change. Two intents cover most videos: a clip that loops by itself like a GIF
+(`autoplay=True, loop=True, muted=True, controls=False`), and a video the
+presenter starts when they want (`autoplay=False, loop=False, controls=True`).
+When the videos are large, ask too whether they go inside the HTML file or
+beside it (`embed=False`). Along these lines:
+
+> Each video starts with its slide, loops, plays with sound and shows the
+> player controls. Should any of them loop silently on its own like a GIF, or
+> wait for you to start it?
+
+Wait for the answer before building the final HTML.
 
 ### A deck end to end
 
@@ -1455,13 +1540,17 @@ These are the ones to check by reading the file and the rendered pages.
 - **A `Group` takes no `pos`.** A group's position is the union of its children's
   boxes. `Group(children=[...], pos=(5, 3))` raises; build it and place it with
   `move_to((5, 3))`.
-- **Image and figure paths resolve against the working directory**, not against
-  the Markdown file. Run `mate` from the deck's own directory.
+- **Image, video and figure paths resolve against the working directory**, not
+  against the Markdown file. Run `mate` from the deck's own directory.
+- **A video with no `preview=` raises when `ffmpeg` is not installed**, naming
+  the file. Install ffmpeg or pass `preview=`.
+- **A video file whose extension names no video type raises in `--html`**. The
+  PDF and PNG builds draw its preview and pass.
 
 ## 12. Before you finish
 
 - The PDF was built after the last edit: `mate deck.md`, without `--png`,
-  exits clean.
+  exits clean. On a deck with videos, so does `mate deck.md --html`.
 - The build log names every slide the file carries. A missing one is a fence
   swallowing the rest of the deck.
 - No `> draw layout` left in the file.
@@ -1480,4 +1569,6 @@ These are the ones to check by reading the file and the rendered pages.
 - On a first version of a deck on `flow`, the front matter carries the values
   that change the look, commented out, and the template offer of section 10
   ("A template for this deck") was made.
-- Every image and figure path resolves from the directory the build runs in.
+- On a deck with videos, the user was asked how each one plays (section 9,
+  "Videos").
+- Every image, video and figure path resolves from the directory the build runs in.
