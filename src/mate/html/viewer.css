@@ -1,0 +1,39 @@
+/* One page at a time, as large as the window holds at the slide's aspect ratio. */
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: pinch-zoom;
+}
+
+.mate-definitions {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.mate-page {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(100vw, 100vh * var(--mate-aspect-ratio));
+  height: min(100vh, 100vw / var(--mate-aspect-ratio));
+}
+
+.mate-page > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mate-page video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}

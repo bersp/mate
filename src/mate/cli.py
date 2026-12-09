@@ -62,10 +62,17 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="run every build-time check of the deck (see the 'warn.*' config keys)",
     )
-    parser.add_argument(
+    output_format = parser.add_mutually_exclusive_group()
+    output_format.add_argument(
         "--png",
         action="store_true",
         help="write one PNG per page, <deck>-<n>.png, instead of the PDF",
+    )
+    output_format.add_argument(
+        "--html",
+        action="store_true",
+        help="write one HTML file, <deck>.html, that shows the pages in a browser "
+        "and plays their videos, instead of the PDF",
     )
     parser.add_argument(
         "-o",
@@ -339,7 +346,12 @@ def main() -> None:
         else:
             pres.run_directive(item)
     out_dir = args.out if args.out is not None else source_path.parent
-    name = f"{source_path.stem}-{{n}}.png" if args.png else f"{source_path.stem}.pdf"
+    if args.png:
+        name = f"{source_path.stem}-{{n}}.png"
+    elif args.html:
+        name = f"{source_path.stem}.html"
+    else:
+        name = f"{source_path.stem}.pdf"
     pres.write(out_dir / name)
     if update_notice is not None:
         logger.info(update_notice, extra={"markup": True, "highlighter": None})

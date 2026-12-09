@@ -16,9 +16,11 @@ from ..core.drawable import Drawable
 from ..elements.code import Code
 from ..elements.group import Group
 from ..elements.image import Image
+from ..elements.picture import Picture
 from ..elements.shapes import Circle, Ellipse, Line, Rectangle
 from ..elements.spacing import VSpace
 from ..elements.text import Text
+from ..elements.video import Video
 from ..parser.ir import (
     Block,
     BulletList,
@@ -1224,21 +1226,58 @@ class PresentationTemplateBase:
         """
         _check_placement_options("add image", floating, image_kwargs)
         target_region = self.resolve_region(region)
-        indent = self.content_indent
-        available_width = target_region.width - indent
-        width_cm = self._resolve_image_extent(width, available_width)
-        height_cm = self._resolve_image_extent(height, target_region.height)
-        if width_cm is None and height_cm is None:
-            natural = Image(path, crop=image_kwargs.get("crop"))
-            image_aspect = natural.get_width() / natural.get_height()
-            region_aspect = available_width / target_region.height
-            if image_aspect >= region_aspect:
-                width_cm = available_width
-            else:
-                height_cm = target_region.height
+        width_cm, height_cm = self._resolve_picture_extents(
+            width,
+            height,
+            target_region,
+            lambda: Image(path, crop=image_kwargs.get("crop")),
+        )
         image_kwargs.setdefault("align", config.get("image.align"))
         el = Image(path, width=width_cm, height=height_cm, **image_kwargs)
-        el.indent = indent
+        el.indent = self.content_indent
+        self.current_slide.add(el)
+        if not floating:
+            target_region.add(el)
+        return el
+
+    def add_video(
+        self,
+        path: str,
+        region: str = "active",
+        *,
+        floating: bool = False,
+        width: float | str | None = None,
+        height: float | str | None = None,
+        **video_kwargs,
+    ) -> Video:
+        """Create a :class:`Video` and add it to a region and the slide.
+
+        ``region`` is the target region name. The video takes its place and
+        size from its preview image, the way :meth:`add_image` places an
+        image: ``width`` and ``height`` are each either a length in cm or a
+        ``"<n>%"`` string read as that percentage of the region's
+        width/height. Setting one alone lets the other follow the preview's
+        aspect ratio; setting neither scales the video as large as it fits
+        inside the region, binding whichever extent the preview's aspect ratio
+        reaches first. ``align`` defaults to the ``video.align`` config value;
+        the remaining keyword arguments are forwarded to :class:`Video`.
+
+        With ``floating=True`` the video is not added to the region: the
+        region's :meth:`~mate.composition.layout.Region.arrange` does not stack
+        it and it keeps the ``pos``/``anchor`` passed in ``video_kwargs``.
+        Setting either of those without it raises :class:`ValueError`.
+        """
+        _check_placement_options("add video", floating, video_kwargs)
+        target_region = self.resolve_region(region)
+        width_cm, height_cm = self._resolve_picture_extents(
+            width,
+            height,
+            target_region,
+            lambda: Video(path, preview=video_kwargs.get("preview")),
+        )
+        video_kwargs.setdefault("align", config.get("video.align"))
+        el = Video(path, width=width_cm, height=height_cm, **video_kwargs)
+        el.indent = self.content_indent
         self.current_slide.add(el)
         if not floating:
             target_region.add(el)
@@ -1496,11 +1535,41 @@ class PresentationTemplateBase:
             (image_top - cy * full_h) - (clone_y + clone_h / 2),
         )
 
+    def _resolve_picture_extents(
+        self,
+        width: float | str | None,
+        height: float | str | None,
+        target_region: Region,
+        natural_picture: Callable[[], Picture],
+    ) -> tuple[float | None, float | None]:
+        """Resolve the ``width`` and ``height`` a picture takes in
+        ``target_region`` to cm.
+
+        Each is a length in cm or a ``"<n>%"`` string read as that percentage
+        of the region's width, less the ambient indent, or of its height. With
+        neither set, the picture is as large as it fits inside the region,
+        binding whichever extent its aspect ratio reaches first:
+        ``natural_picture`` builds it at its natural size to read that ratio,
+        and is called only then.
+        """
+        available_width = target_region.width - self.content_indent
+        width_cm = self._resolve_picture_extent(width, available_width)
+        height_cm = self._resolve_picture_extent(height, target_region.height)
+        if width_cm is None and height_cm is None:
+            natural = natural_picture()
+            picture_aspect = natural.get_width() / natural.get_height()
+            region_aspect = available_width / target_region.height
+            if picture_aspect >= region_aspect:
+                width_cm = available_width
+            else:
+                height_cm = target_region.height
+        return width_cm, height_cm
+
     @staticmethod
-    def _resolve_image_extent(
+    def _resolve_picture_extent(
         value: float | str | None, region_extent: float
     ) -> float | None:
-        """Resolve an image dimension to cm.
+        """Resolve a picture dimension to cm.
 
         ``None`` stays ``None``; a number is taken as centimetres; a
         ``"<n>%"`` string is that percentage of ``region_extent``.

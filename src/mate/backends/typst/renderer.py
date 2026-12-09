@@ -1,4 +1,4 @@
-"""Typst renderer: builds the document source of the slides and compiles it to a file."""
+"""Typst renderer: builds the document source of the slides and compiles it."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import typst
 from ...elements.group import Group
 from ...elements.shapes import Curve
 from ...elements.text import Text
+from ...elements.video import Video, VideoSource
 from .markup import (
     TypstError,
     _curve_markup,
@@ -32,6 +33,24 @@ from .markup import (
 
 if TYPE_CHECKING:
     from ...core.element import Element
+    from .svg import SvgDeck
+
+# The file suffixes `compile_document` writes, each naming its output format.
+# The compiler reads a suffix case-sensitively and writes PDF for any other.
+DOCUMENT_SUFFIXES = (".pdf", ".png", ".svg")
+
+
+def check_output_suffix(path: Path, suffixes: tuple[str, ...], writer: str) -> None:
+    """Raise :class:`ValueError` when the suffix of ``path`` is not in ``suffixes``.
+
+    The message names ``writer``, the method writing ``path``, and lists
+    ``suffixes``.
+    """
+    if path.suffix not in suffixes:
+        raise ValueError(
+            f"{writer}: cannot write {str(path)!r}: its suffix names the output "
+            f"format and is not one of {', '.join(suffixes)} (in lowercase)."
+        )
 
 
 def _isolate_compile_culprit(fragments: list[str], preamble: str) -> str | None:
@@ -67,6 +86,9 @@ class TypstRenderer:
     def __init__(self) -> None:
         # Markup of each distinct drawn curve -> name of its `#let` binding.
         self._curve_bindings: dict[str, str] = {}
+        # Source of each distinct drawn video -> the `K` of its `<mate-video-K>`
+        # label, numbered in order of first use.
+        self._video_indices: dict[VideoSource, int] = {}
 
     def render_snapshots(
         self,
@@ -86,7 +108,8 @@ class TypstRenderer:
         call and reused on every page that draws it. A drawn curve is a
         reference to a document-wide ``#let`` binding of its markup, shared
         by every curve with the same markup; a hidden curve is an empty box
-        of its size.
+        of its size. A drawn video carries the label of its source (see
+        :meth:`_leaf_body`).
         """
         self._leaf_markups = {}
         pages: list[list[str]] = []
@@ -111,15 +134,45 @@ class TypstRenderer:
     ) -> None:
         """Assemble ``pages`` of placements and compile them to a file at ``path``.
 
-        The document source is built in memory and handed to the bundled
-        Typst compiler; no intermediate ``.typ`` is written. Consecutive
-        pages are separated by ``#pagebreak()``. A placement that occurs more
-        than once in the document is bound once with ``#let`` after the page
-        setup, and each occurrence references the binding: Typst parses and
-        evaluates it once. The curve bindings of :meth:`render_snapshots`
-        precede the placement bindings. The suffix of ``path`` picks the
-        output format (``.pdf``, ``.png``, ``.svg``) and ``ppi`` sets the
-        resolution of a raster one, defaulting to the compiler's.
+        The document source is the one :meth:`_document_source` builds, handed
+        in memory to the bundled Typst compiler; no intermediate ``.typ`` is
+        written. The suffix of ``path`` picks the output format, one of
+        :data:`DOCUMENT_SUFFIXES`, and ``ppi`` sets the resolution of a
+        ``.png``, defaulting to the compiler's.
+        """
+        self._compile(pages, canvas, output=str(path), ppi=ppi)
+
+    def compile_svg_deck(
+        self, pages: list[list[str]], canvas: tuple[float, float]
+    ) -> SvgDeck:
+        """Compile ``pages`` of placements to SVG in memory, ready for a web page.
+
+        The document source is the one :meth:`compile_document` compiles. Each
+        drawn video carries a slot for the player of its source, the deck's
+        ``videos`` lists the sources of the videos drawn on some page, and
+        the definitions every page shares are stored once (see
+        :func:`~mate.backends.typst.svg.svg_deck`).
+        """
+        from .svg import svg_deck
+
+        compiled = self._compile(pages, canvas, format="svg")
+        if isinstance(compiled, bytes):
+            compiled = [compiled]
+        return svg_deck(
+            [page.decode("utf-8") for page in compiled], list(self._video_indices)
+        )
+
+    def _document_source(
+        self, pages: list[list[str]], canvas: tuple[float, float]
+    ) -> tuple[str, str]:
+        """Return the document source of ``pages`` and its preamble.
+
+        Consecutive pages are separated by ``#pagebreak()``. A placement that
+        occurs more than once in the document is bound once with ``#let``
+        after the page setup, and each occurrence references the binding:
+        Typst parses and evaluates it once. The curve bindings of
+        :meth:`render_snapshots` precede the placement bindings. The preamble
+        is the user preamble, the page setup and the curve bindings.
         """
         width, height = canvas
         preamble = (
@@ -139,15 +192,24 @@ class TypstRenderer:
             "\n".join(f"#{bindings[line]}" if line in bindings else line for line in page)
             for page in pages
         )
-        source = preamble + definitions + "\n" + body + "\n"
+        return preamble + definitions + "\n" + body + "\n", preamble
+
+    def _compile(
+        self, pages: list[list[str]], canvas: tuple[float, float], **options
+    ) -> bytes | list[bytes] | None:
+        """Compile the document source of ``pages`` with the compiler ``options``.
+
+        Returns what the compiler returns. A rejected document raises
+        :class:`TypstError` naming the first page that fails on its own.
+        """
+        source, preamble = self._document_source(pages, canvas)
         try:
-            typst.compile(
+            return typst.compile(
                 source.encode("utf-8"),
-                output=str(path),
                 root="/",
                 font_paths=_font_paths(),
                 ignore_system_fonts=True,
-                ppi=ppi,
+                **options,
             )
         except RuntimeError as exc:
             culprit = _isolate_compile_culprit(["\n".join(page) for page in pages], preamble)
@@ -191,11 +253,18 @@ class TypstRenderer:
         return inner
 
     def _leaf_body(self, el: Element, hidden: bool) -> str:
-        """Return the body of a shape, image or spacer leaf.
+        """Return the body of a shape, image, video or spacer leaf.
 
         A hidden curve is an empty box of its size; a drawn one references
-        the ``#let`` binding of its markup, created on first use.
+        the ``#let`` binding of its markup, created on first use. A drawn
+        video is its body labelled ``<mate-video-K>``, ``K`` numbering its
+        source in order of first use over the renderer's lifetime, videos
+        with equal sources sharing it. A hidden video is its body unlabelled.
         """
+        if isinstance(el, Video) and not hidden:
+            source = el.get_source()
+            index = self._video_indices.setdefault(source, len(self._video_indices))
+            return f"{_leaf_markup(el)}<mate-video-{index}>"
         if not isinstance(el, Curve):
             return _leaf_markup(el) or ""
         if hidden:

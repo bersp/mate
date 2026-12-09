@@ -59,6 +59,13 @@ _MISSING = object()
 # the shaft; the open V takes ``arrow.hook.length``, the cm of one wing, and
 # ``arrow.hook.opening_angle``, the degrees between a wing and the shaft; the
 # bar takes ``arrow.bar.width``, cm across the shaft.
+#
+# ``video.*`` sets how a video plays in an output that plays it:
+# ``video.autoplay`` starts it when its slide shows, ``video.loop`` restarts it
+# at the end, ``video.muted`` silences it and ``video.controls`` shows the
+# player controls. ``video.embed`` stores the video inside the HTML file when
+# on and references it by a path relative to the HTML file when off.
+# ``video.align`` is the default ``align`` of an ``add video``.
 _DEFAULTS: dict[str, object] = {
     "slide.width": 16.0,
     "slide.height": 9.0,
@@ -80,6 +87,12 @@ _DEFAULTS: dict[str, object] = {
     "arrow.hook.opening_angle": 45.0,
     "arrow.bar.width": 0.2,
     "image.align": "center",
+    "video.autoplay": True,
+    "video.loop": True,
+    "video.muted": False,
+    "video.controls": True,
+    "video.embed": True,
+    "video.align": "center",
     "typst.preamble": "",
     "text.font": "libertinus serif",
     "text.fontweight": "regular",

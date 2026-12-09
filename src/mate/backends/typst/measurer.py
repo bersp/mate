@@ -7,16 +7,17 @@ import atexit
 import hashlib
 import json
 import os
-from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import typst
 
+from ...cache import CACHE_DIR
 from ...core.element import anchor_offsets, union_bbox
 from ...elements.group import Group
 from ...elements.image import Image
 from ...elements.text import Text
+from ...elements.video import Video
 from .markup import (
     TypstError,
     _bare,
@@ -104,31 +105,35 @@ def _assert_fonts_available(fonts: set[str]) -> None:
         )
 
 
-_CACHE_MEASURE_DB = Path(".mate_cache/measure_cache.json")
+_CACHE_MEASURE_DB = CACHE_DIR / "measure_cache.json"
 
 # Bumped whenever the measurement markup emitted for a size record changes, so
 # entries written by an older emission scheme are not read back.
 _CACHE_FORMAT_VERSION = "1"
-
-try:
-    _TYPST_VERSION = version("typst")
-except PackageNotFoundError:
-    _TYPST_VERSION = "unknown"
 
 
 def _image_signature(el: Element) -> str:
     """Signature of the image file ``el`` draws, empty for an element with none.
 
     An :class:`Image` body names its file by path, and the size it measures to
-    follows the file's aspect ratio. The file's size and mtime tie that
-    measurement to the bytes on disk, the way :func:`_font_signature` ties a
-    text measurement to the face it resolves against.
+    follows the file's aspect ratio; a :class:`Video` body is its preview
+    file. The file's size and mtime tie that measurement to the bytes on disk,
+    the way :func:`_font_signature` ties a text measurement to the face it
+    resolves against. A missing file raises :class:`ValueError`.
     """
-    if not isinstance(el, Image):
+    if isinstance(el, Image):
+        path = el.path
+    elif isinstance(el, Video):
+        path = el.preview
+    else:
         return ""
-    file = Path(el.path)
+    file = Path(path)
     if not file.is_file():
-        raise ValueError(f"Image: no such file: {el.path!r}")
+        if isinstance(el, Video):
+            raise ValueError(
+                f"Video: no such preview file: {path!r} (for {el.path!r})"
+            )
+        raise ValueError(f"{type(el).__name__}: no such file: {path!r}")
     stat = file.stat()
     return f"{stat.st_size}\0{stat.st_mtime_ns}"
 
@@ -146,7 +151,7 @@ def _size_cache_key(
     h = hashlib.sha256()
     h.update(_CACHE_FORMAT_VERSION.encode())
     h.update(b"\0")
-    h.update(_TYPST_VERSION.encode())
+    h.update(typst.__version__.encode())
     h.update(b"\0")
     h.update(font_signature.encode())
     h.update(b"\0")
@@ -420,7 +425,7 @@ class TypstMeasurer:
 
         Runs in-process against the bundled Typst compiler with system fonts
         ignored and ``_font_paths()`` on the font path. ``root="/"`` lets the
-        absolute image paths emitted by ``_image_markup`` resolve to the
+        absolute file paths emitted by ``_typst_file_path`` resolve to the
         filesystem.
         """
         try:

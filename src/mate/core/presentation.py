@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..backends.typst import DOCUMENT_SUFFIXES, check_output_suffix
 from ..backends.typst import TypstRenderer as _Renderer
 from ..composition.checks import (
     Collision,
@@ -194,11 +195,17 @@ class Presentation(PresentationTemplateBase):
         """Compile the closed slides into a file at ``path``.
 
         ``path`` defaults to ``<name>.pdf`` in the working directory; its
-        suffix picks the output format and ``ppi`` the resolution of a raster
-        one. Raises if any slide is still open (call
+        suffix picks the output format: ``.pdf``, ``.png``, ``.svg`` or
+        ``.html``, in lowercase. A ``.html`` path writes one self-contained
+        file that shows a page at a time and plays the videos (see
+        :func:`mate.html.write_html`). ``ppi`` is the resolution of a ``.png``
+        in pixels per inch and is unused by the other formats. Raises on any
+        other suffix, if any slide is still open (call
         :meth:`Presentation.end_slide` first) or, when ``total_slides`` was
         declared, if the slide counter ends anywhere else.
         """
+        path = Path(path) if path is not None else Path(f"{self.name}.pdf")
+        check_output_suffix(path, (*DOCUMENT_SUFFIXES, ".html"), "Presentation.write")
         open_count = sum(not s.is_sealed for s in self.slides)
         if open_count:
             raise RuntimeError(
@@ -212,17 +219,27 @@ class Presentation(PresentationTemplateBase):
                 "hook passes counted=False to new_slide; a heading slide swallowed "
                 "by an unclosed fence is never built."
             )
-        path = Path(path) if path is not None else Path(f"{self.name}.pdf")
         logger.info(
             rf"[yellow b]Compiling[/yellow b] [magenta]{path}[/magenta]",
             extra={"markup": True, "highlighter": None},
         )
-        self._renderer.compile_document(
-            [snap.placements for s in self.slides for snap in s.snapshots],
-            (self.width, self.height),
-            path,
-            ppi,
-        )
+        pages = [snap.placements for s in self.slides for snap in s.snapshots]
+        canvas = (self.width, self.height)
+        if path.suffix == ".html":
+            from ..html import write_html
+
+            deck = self._renderer.compile_svg_deck(pages, canvas)
+            write_html(
+                path,
+                Path(self.name).name,
+                canvas,
+                deck.pages,
+                [n for n, s in enumerate(self.slides) for _ in s.snapshots],
+                deck.definitions,
+                deck.videos,
+            )
+        else:
+            self._renderer.compile_document(pages, canvas, path, ppi)
         logger.info(
             "[green b]Ready[/green b]",
             extra={"markup": True, "highlighter": None},

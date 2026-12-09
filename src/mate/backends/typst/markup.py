@@ -30,6 +30,7 @@ from ...elements.shapes import (
 )
 from ...elements.spacing import HSpace, VSpace
 from ...elements.text import Text
+from ...elements.video import Video
 from ...parser.ir import Bold, Code, Italic, LineBreak, Math, TextRun
 from ...parser.markup import parse_markup
 
@@ -680,15 +681,35 @@ def _escape_typst_string(s: str) -> str:
     return s.replace("\\", "\\\\").replace('"', '\\"')
 
 
+def _typst_file_path(path: str) -> str:
+    """Return ``path`` resolved to an absolute filesystem path, escaped for a
+    Typst string literal.
+
+    An absolute path loads identically from the measurer's aux ``.typ`` and
+    the renderer's in-memory source: both compile with the Typst root at ``/``.
+    """
+    return _escape_typst_string(str(Path(path).resolve()))
+
+
+def _image_file_markup(path: str, width: float | None, height: float | None) -> str:
+    """Emit ``#image(...)`` drawing the file at ``path`` at ``width`` x ``height`` cm.
+
+    Only the dimensions that are set are emitted, so Typst keeps the file's
+    aspect ratio for any left free.
+    """
+    attrs = [f'"{_typst_file_path(path)}"']
+    if width is not None:
+        attrs.append(f"width: {width}cm")
+    if height is not None:
+        attrs.append(f"height: {height}cm")
+    return f"#image({', '.join(attrs)})"
+
+
 def _image_markup(el: Image) -> str:
     """Emit the Typst body for an :class:`Image`.
 
-    The path is resolved to an absolute filesystem path so it loads
-    identically from the measurer's aux ``.typ`` and the renderer's
-    in-memory source — both compile with the Typst root at ``/``. Only
-    the dimensions that are set are emitted, so Typst keeps the file's
-    aspect ratio for any left free. A crop divides them by its own
-    fractions: they size the piece it names, not the whole file.
+    The dimensions follow :func:`_image_file_markup`. A crop divides them by
+    its own fractions: they size the piece it names, not the whole file.
 
     Crop and mask compose into one visible rectangle of the file, shown
     inside a ``#box(clip: true)`` that measures the rendered image. Both of
@@ -699,33 +720,23 @@ def _image_markup(el: Image) -> str:
     the top of the box, moved by the negative offset that lands the
     rectangle's top-left at the box origin.
     """
-    path = _escape_typst_string(str(Path(el.path).resolve()))
     crop_x, crop_y, crop_w, crop_h = el.crop_window or (0.0, 0.0, 1.0, 1.0)
-    attrs = [f'"{path}"']
-    if el.width is not None:
-        attrs.append(f"width: {el.width / crop_w}cm")
-    if el.height is not None:
-        attrs.append(f"height: {el.height / crop_h}cm")
-    image = f"image({', '.join(attrs)})"
+    width = None if el.width is None else el.width / crop_w
+    height = None if el.height is None else el.height / crop_h
     if el.crop_window is None and el.mask_window is None:
-        return f"#{image}"
+        return _image_file_markup(el.path, width, height)
+    path = _typst_file_path(el.path)
     mask_x, mask_y, mask_w, mask_h = el.mask_window or (0.0, 0.0, 1.0, 1.0)
     x = crop_x + mask_x * crop_w
     y = crop_y + mask_y * crop_h
     w = mask_w * crop_w
     h = mask_h * crop_h
-    if el.width is not None and el.height is not None:
-        sizes = f"let iw = {el.width / crop_w}cm; let ih = {el.height / crop_h}cm; "
-    elif el.width is not None:
-        sizes = (
-            f"let iw = {el.width / crop_w}cm; "
-            "let ih = iw * (nat.height / nat.width); "
-        )
-    elif el.height is not None:
-        sizes = (
-            f"let ih = {el.height / crop_h}cm; "
-            "let iw = ih * (nat.width / nat.height); "
-        )
+    if width is not None and height is not None:
+        sizes = f"let iw = {width}cm; let ih = {height}cm; "
+    elif width is not None:
+        sizes = f"let iw = {width}cm; let ih = iw * (nat.height / nat.width); "
+    elif height is not None:
+        sizes = f"let ih = {height}cm; let iw = ih * (nat.width / nat.height); "
     else:
         sizes = "let iw = nat.width; let ih = nat.height; "
     return (
@@ -736,13 +747,28 @@ def _image_markup(el: Image) -> str:
     )
 
 
+def _video_markup(el: Video) -> str:
+    """Emit the Typst body for a :class:`Video`: its preview image inside a ``#box``.
+
+    The box is inline-level and is the element the renderer's
+    ``<mate-video-K>`` label attaches to. It passes Typst's default for every
+    property it takes, out of reach of a ``set box`` rule in the user
+    preamble, and leaves the preview's size and look as they are.
+    """
+    return (
+        "#box(width: auto, height: auto, baseline: 0pt, fill: none, "
+        "stroke: none, radius: 0pt, inset: 0pt, outset: 0pt, clip: false)"
+        f"[{_image_file_markup(el.preview, el.width, el.height)}]"
+    )
+
+
 def _leaf_markup(el: Element) -> str | None:
     """Return the Typst body for a type-uniform leaf, or ``None``.
 
     Covers the elements whose body is the same in every pass — shapes, lines,
-    images, spacers. Returns ``None`` for :class:`Text` and :class:`Group`,
-    whose body depends on the pass (fill, hide, inline probes) and is built by
-    each caller.
+    images, videos, spacers. Returns ``None`` for :class:`Text` and
+    :class:`Group`, whose body depends on the pass (fill, hide, inline
+    probes) and is built by each caller.
     """
     if isinstance(el, (Rectangle, Circle, Ellipse)):
         return _shape_markup(el)
@@ -754,6 +780,8 @@ def _leaf_markup(el: Element) -> str | None:
         return _curve_markup(el)
     if isinstance(el, Image):
         return _image_markup(el)
+    if isinstance(el, Video):
+        return _video_markup(el)
     if isinstance(el, (VSpace, HSpace)):
         return _spacer_markup(el)
     return None
