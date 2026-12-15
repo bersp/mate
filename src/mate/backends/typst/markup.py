@@ -3,6 +3,7 @@ and :class:`TypstError` every Typst compile and query uses."""
 
 from __future__ import annotations
 
+import math
 import re
 import string
 from functools import cache
@@ -325,13 +326,27 @@ def _wrap_transforms(el: Element, body: str) -> str:
     return _wrap_rotate(el, _wrap_scale(el, body))
 
 
-def _bare(el: Element) -> str:
+def _transformed_size(el: Element, width: float, height: float) -> tuple[float, float]:
+    """Return the size of the box ``el``'s transforms give a ``width`` by
+    ``height`` body: scaled by ``scale_factor``, then grown to the extents of
+    its rotation by ``angle``, as ``reflow: true`` sizes it."""
+    theta = math.radians(el.angle)
+    cos_t, sin_t = abs(math.cos(theta)), abs(math.sin(theta))
+    return (
+        el.scale_factor * (width * cos_t + height * sin_t),
+        el.scale_factor * (width * sin_t + height * cos_t),
+    )
+
+
+def _bare(el: Element, transforms: bool = True) -> str:
     """Render ``el`` without `#place`/`#hide` wrappers (size-measurement form).
 
     Used by the measurer to ask Typst for the *isolated* size of each
     element via ``measure(...)``. Fill is dropped (it does not affect
     glyph metrics); positioning and visibility are not represented either.
     ``"omitted"`` children contribute nothing to the parent's size.
+    ``transforms=False`` leaves out ``el``'s own rotation and scale, which
+    :func:`_transformed_size` applies to the size measured.
     """
     if isinstance(el, Text):
         if el.is_math_run:
@@ -346,10 +361,10 @@ def _bare(el: Element) -> str:
             # not affect width); height from the leading-carrying body so
             # the recorded bbox reflects the wrapped line spacing.
             body = _wrap_max_width(body, _wrap_line_gap(body, el.line_gap), el.max_width)
-        return _wrap_transforms(el, body)
+        return _wrap_transforms(el, body) if transforms else body
     leaf = _leaf_markup(el)
     if leaf is not None:
-        return _wrap_transforms(el, leaf)
+        return _wrap_transforms(el, leaf) if transforms else leaf
     # Groups (and any unknown leaf) contribute nothing to size: the
     # group's bbox is computed as the union of children in `_assign`,
     # so the per-element measurement record is intentionally empty.

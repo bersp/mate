@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import math
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
@@ -30,6 +29,7 @@ from .markup import (
     _placed_body,
     _placed_nodes,
     _render_placed,
+    _transformed_size,
     _typst_diagnostics,
     _user_preamble,
     _wrap_align,
@@ -72,10 +72,7 @@ def _body_centers(nodes: list[Element]) -> list[Vec]:
     probe._invalidate_tree()
     centers = []
     for node in nodes:
-        theta = math.radians(node.angle)
-        cos_t, sin_t = abs(math.cos(theta)), abs(math.sin(theta))
-        box_width = node.scale_factor * (width * cos_t + height * sin_t)
-        box_height = node.scale_factor * (width * sin_t + height * cos_t)
+        box_width, box_height = _transformed_size(node, width, height)
         h_mul, v_mul = anchor_offsets(node._anchor)
         centers.append(
             node._pos - Vec((h_mul - 0.5) * box_width, (v_mul - 0.5) * box_height)

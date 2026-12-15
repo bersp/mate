@@ -579,7 +579,9 @@ class Element:
             return self
 
         roots = self._place_roots()
-        measure_all(roots)
+        # A fixed piece anchored at its centre is centred on its position;
+        # the others are measured, in one pass.
+        measure_all(el for el in roots if el.placement == "inline" or el._anchor != "center")
         pivot_vec = self.center if pivot is None else Vec(pivot)
         theta = math.radians(angle)
         cos_t, sin_t = math.cos(theta), math.sin(theta)
@@ -636,7 +638,9 @@ class Element:
             return self
 
         roots = self._place_roots()
-        measure_all(roots)
+        # A fixed piece anchored at its centre is centred on its position;
+        # the others are measured, in one pass.
+        measure_all(el for el in roots if el.placement == "inline" or el._anchor != "center")
         origin_vec = self.center if origin is None else Vec(origin)
         for el in roots:
             el.scale_factor *= factor

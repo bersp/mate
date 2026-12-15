@@ -27,6 +27,7 @@ from .markup import (
     _leaf_text_markup,
     _math_run_markup,
     _render_placed,
+    _transformed_size,
     _typst_diagnostics,
     _user_preamble,
     _wrap_align,
@@ -315,7 +316,9 @@ class TypstMeasurer:
         The size records (region 1) place every fixed element. An element
         with an intrinsic size reports its own; every other one is
         served from the persistent :class:`MeasureCache` when its body
-        was measured before, so only cache misses reach Typst. The
+        was measured before, so only cache misses reach Typst. The body
+        measured carries no rotation or scale of the element's own; the
+        size they give it is worked out from the one measured. The
         ``#place`` tree with inline ``x`` probes (region 2) is emitted
         only when ``with_inline_x`` is set — it is the expensive part and
         is needed solely to give inline elements their flowed bbox. When
@@ -359,7 +362,7 @@ class TypstMeasurer:
             if el._intrinsic_size:
                 self.sizes[mid] = (el.get_width(), el.get_height())
                 continue
-            body = _bare(el)
+            body = _bare(el, transforms=False)
             if not body:
                 self.sizes[mid] = (0.0, 0.0)
                 continue
@@ -369,7 +372,7 @@ class TypstMeasurer:
             keys[mid] = key
             cached = cache.get(key)
             if cached is not None:
-                self.sizes[mid] = cached
+                self.sizes[mid] = _transformed_size(el, *cached)
             else:
                 bodies[mid] = body
                 pending.append(mid)
@@ -406,7 +409,7 @@ class TypstMeasurer:
                 if "w" in e:
                     mid = e["id"]
                     size = (e["w"], e["h"])
-                    self.sizes[mid] = size
+                    self.sizes[mid] = _transformed_size(self.elements[mid], *size)
                     cache.put(keys[mid], size)
                 else:
                     self.xs[e["id"]] = e["x"]
