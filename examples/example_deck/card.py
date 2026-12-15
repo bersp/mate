@@ -161,13 +161,21 @@ class PresentationTemplate(PresentationTemplateBase):
 
     def add_cover(self, title: str, **props: str | list[str]) -> Group:
         """Build the cover: the logo at the head of the card, the title and its
-        subtitle along the foot, over a rule that runs the width of the card."""
+        subtitle along the foot, over a rule that runs the width of the card. A
+        list for ``subtitle``, ``author`` or ``date`` is set as its items joined
+        by ``", "``."""
         W, H = config.slide_width, config.slide_height
         left = -W / 2 + self.inset + self.padding
         right = W / 2 - self.inset - self.padding
         top = H / 2 - self.inset - self.padding
         bottom = -H / 2 + self.inset + self.padding
         elements = []
+        # The items of a list share one line.
+        lines = {
+            key: value if isinstance(value, str) else ", ".join(value)
+            for key, value in props.items()
+            if key != "logos"
+        }
 
         logos = props.get("logos")
         if logos:
@@ -185,10 +193,10 @@ class PresentationTemplate(PresentationTemplateBase):
             elements += strip
 
         stack = [self._display_title(title, 26.0, max_width=right - left)]
-        if props.get("subtitle"):
+        if lines.get("subtitle"):
             stack.append(
                 Text(
-                    props["subtitle"],
+                    lines["subtitle"],
                     style="italic",
                     font=config.get("cover.subtitle.font"),
                     fontsize=config.get("cover.subtitle.fontsize"),
@@ -204,7 +212,7 @@ class PresentationTemplate(PresentationTemplateBase):
                       anchor="center-left", fill_color="card.accent")
         )
         meta = " / ".join(
-            part for part in (props.get("author"), props.get("date")) if part
+            part for part in (lines.get("author"), lines.get("date")) if part
         )
         if meta:
             elements.append(
