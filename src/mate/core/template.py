@@ -1186,8 +1186,8 @@ class PresentationTemplateBase:
         Stacks ``title`` and any of ``subtitle``, ``author`` and ``date`` found
         in ``props`` as text in the ``full_with_margins`` region, and places
         ``logos`` with :meth:`_cover_logos` in that region; other properties are
-        ignored. A list for ``author`` or ``date`` sets one line per item. A
-        template overrides this to change the layout.
+        ignored. A list for ``subtitle``, ``author`` or ``date`` sets one line
+        per item. A template overrides this to change the layout.
         """
         region = self.layout.get("full_with_margins").set_anchor("center-left")
         members = Group()
@@ -1208,27 +1208,10 @@ class PresentationTemplateBase:
         region.add(title_el)
         members.add(title_el)
 
-        subtitle = props.get("subtitle")
-        if subtitle is not None:
-            subtitle_el = Text(
-                subtitle,
-                font=config.get("cover.subtitle.font"),
-                fontsize=config.get("cover.subtitle.fontsize"),
-                weight=config.get("cover.subtitle.fontweight"),
-                fill_color=config.get("cover.subtitle.color"),
-                max_width=region.width,
-            )
-            region.add(subtitle_el)
-            members.add(subtitle_el)
-
-        meta = (("author", "cover.author"), ("date", "cover.author"))
-        if any(props.get(key) is not None for key, _ in meta):
-            region.add(VSpace(1))
-
-        for key, role in meta:
+        def add_lines(key: str, role: str, max_width: float | None = None) -> None:
             value = props.get(key)
             if value is None:
-                continue
+                return
             for item in [value] if isinstance(value, str) else value:
                 line = Text(
                     item,
@@ -1236,9 +1219,16 @@ class PresentationTemplateBase:
                     fontsize=config.get(f"{role}.fontsize"),
                     weight=config.get(f"{role}.fontweight"),
                     fill_color=config.get(f"{role}.color"),
+                    max_width=max_width,
                 )
                 region.add(line)
                 members.add(line)
+
+        add_lines("subtitle", "cover.subtitle", max_width=region.width)
+        if any(props.get(key) is not None for key in ("author", "date")):
+            region.add(VSpace(1))
+        add_lines("author", "cover.author")
+        add_lines("date", "cover.author")
 
         self.current_slide.add(members)
         return members
