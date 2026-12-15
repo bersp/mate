@@ -45,8 +45,10 @@
 
   // Play the animation of a page: each piece's group takes, per sample, an
   // offset on top of its own transform, an opacity and its markup, and a
-  // piece with a center also a rotation and a scale about it. The first
-  // sample is drawn at once and the page's own drawing comes back at the end.
+  // piece with a center also a rotation and a scale about it. A group given
+  // markup sets its own nodes aside, and a video playing in them resumes when
+  // they come back. The first sample is drawn at once and the page's own
+  // drawing comes back at the end.
   function playAnimation(page) {
     const animation = animations.get(page);
     const pieces = [];
@@ -54,11 +56,24 @@
       const group = pages[page].querySelector(`[data-typst-label="mate-animation-${piece.label}"]`);
       if (group === null) continue;
       pieces.push({
-        piece, group, shown: -1,
+        piece, group, shown: -1, own: null, playing: [],
         transform: group.getAttribute("transform") || "",
-        content: group.innerHTML,
       });
     }
+    const fill = (state, content) => {
+      if (state.own === null) {
+        state.playing = [...state.group.querySelectorAll("video")]
+          .filter((video) => !video.paused);
+        state.own = [...state.group.childNodes];
+      }
+      if (content < 0) {
+        state.group.replaceChildren(...state.own);
+        state.playing.forEach(start);
+      } else {
+        state.group.innerHTML = state.piece.contents[content];
+      }
+      state.shown = content;
+    };
     const draw = (sample) => {
       for (const state of pieces) {
         const [dx, dy, opacity, content, angle, scale] = state.piece.frames[sample];
@@ -69,10 +84,7 @@
             + `translate(${-center[0]} ${-center[1]})`;
         state.group.setAttribute("transform", `${moved} ${state.transform}`);
         state.group.style.opacity = opacity;
-        if (content !== state.shown) {
-          state.group.innerHTML = content < 0 ? state.content : state.piece.contents[content];
-          state.shown = content;
-        }
+        if (content !== state.shown) fill(state, content);
       }
     };
     const restore = () => {
@@ -80,7 +92,7 @@
         if (state.transform) state.group.setAttribute("transform", state.transform);
         else state.group.removeAttribute("transform");
         state.group.style.opacity = "";
-        if (state.shown !== -1) state.group.innerHTML = state.content;
+        if (state.shown !== -1) fill(state, -1);
       }
     };
     const last = animation.pieces[0].frames.length - 1;
