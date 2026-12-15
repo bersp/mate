@@ -118,6 +118,11 @@ class Text(Drawable):
         ``200``: ``75`` is condensed, ``125`` expanded. It selects the face of
         that width in a family that ships one and has no effect in any other.
         ``None`` (default) uses the normal width.
+    underline : bool, optional
+        Draw a line under the text, in the text's fill. ``False`` by default.
+    strike : bool, optional
+        Draw a line through the text, in the text's fill. ``False`` by
+        default.
     case : str or None, optional
         ``"upper"`` or ``"lower"`` transforms the literal text of the block
         and of every span inside it, leaving the markup alone: a code span,
@@ -170,6 +175,8 @@ class Text(Drawable):
         See ``letter_spacing`` parameter.
     stretch : float or None
         See ``stretch`` parameter.
+    underline, strike : bool
+        See the parameters of the same names.
     max_width : float or None
         Wrap width in cm, or ``None`` for no wrapping.
     text_align : HAlign or None
@@ -188,6 +195,8 @@ class Text(Drawable):
         style: str | None = None,
         letter_spacing: float | None = None,
         stretch: float | None = None,
+        underline: bool = False,
+        strike: bool = False,
         case: str | None = None,
         max_width: float | None = None,
         text_align: HAlign | None = None,
@@ -238,6 +247,8 @@ class Text(Drawable):
         self.style: str | None = style
         self.letter_spacing: float | None = letter_spacing
         self.stretch: float | None = stretch
+        self.underline: bool = underline
+        self.strike: bool = strike
         self.max_width: float | None = max_width
         self.text_align: HAlign | None = text_align
         self.line_gap: float = (
@@ -293,6 +304,8 @@ class Text(Drawable):
                     self._set_field("style", style, propagate=True)
                     self._set_field("letter_spacing", letter_spacing, propagate=True)
                     self._set_field("stretch", stretch, propagate=True)
+                    self._set_field("underline", underline, propagate=True)
+                    self._set_field("strike", strike, propagate=True)
                     self._set_field("fill_color", self.fill_color, propagate=True)
                     self._set_field("fill_opacity", fill_opacity, propagate=True)
             # Strip inherited defaults off math fragments so each carries only
@@ -340,6 +353,12 @@ class Text(Drawable):
 
     def get_stretch(self) -> float | None:
         return self.stretch
+
+    def get_underline(self) -> bool:
+        return self.underline
+
+    def get_strike(self) -> bool:
+        return self.strike
 
     def get_max_width(self) -> float | None:
         return self.max_width
@@ -405,6 +424,33 @@ class Text(Drawable):
         self._set_field("stretch", stretch, propagate)
         self._invalidate_tree()
         return self
+
+    def set_underline(self, underline: bool, propagate: bool = True) -> Text:
+        """Set ``underline``; ``propagate`` (default) rewrites every Text descendant.
+
+        Visual-only: the line leaves the box size unchanged, so the bbox
+        cache is untouched.
+        """
+        self._set_text_decoration("underline", underline, propagate)
+        return self
+
+    def set_strike(self, strike: bool, propagate: bool = True) -> Text:
+        """Set ``strike``; ``propagate`` (default) rewrites every Text descendant.
+
+        Visual-only: the line leaves the box size unchanged, so the bbox
+        cache is untouched.
+        """
+        self._set_text_decoration("strike", strike, propagate)
+        return self
+
+    def _set_text_decoration(self, name: str, value: bool, propagate: bool) -> None:
+        """Write the decoration field ``name``, raising inside math."""
+        if self._is_math_fragment():
+            raise ValueError(
+                f"property {name!r} is not supported inside math; a line is "
+                "drawn under or through text, and an equation takes none"
+            )
+        self._set_field(name, value, propagate)
 
     def set_case(self, case: str) -> Text:
         """Transform the literal text of this node and its descendants.

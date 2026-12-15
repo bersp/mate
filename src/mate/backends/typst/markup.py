@@ -522,8 +522,19 @@ def _text_style_attrs(el: Text, *, with_paint: bool = True) -> list[str]:
 
 
 def _wrap_text_attrs(el: Text, inner: str, *, with_paint: bool = True) -> str:
-    """Wrap ``inner`` in a ``#text(...)`` call carrying ``el``'s style."""
+    """Wrap ``inner`` in a ``#text(...)`` call carrying ``el``'s style.
+
+    A leaf with ``underline`` or ``strike`` wraps its body in ``#underline``
+    or ``#strike`` inside that call, where the line takes the text's fill; a
+    composite leaves the line to its leaves. The line takes no room, and
+    ``with_paint=False`` drops it.
+    """
     attrs = _text_style_attrs(el, with_paint=with_paint)
+    if with_paint and not el.children:
+        if el.underline:
+            inner = f"#underline[{inner}]"
+        if el.strike:
+            inner = f"#strike[{inner}]"
     return f'#text({", ".join(attrs)})[{inner}]'
 
 
