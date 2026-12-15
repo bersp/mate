@@ -159,6 +159,7 @@ _DEFAULTS: dict[str, object] = {
     "math.color": "black",
     "math.align": "center",
     "code.font": "DejaVu Sans Mono",
+    "code.fontweight": "regular",
     "code.fontsize": 10.0,
     "code.color": "black",
     "code.bg_color": "lightest_gray",

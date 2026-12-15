@@ -219,6 +219,9 @@ class Code(Group):
         plus padding.
     font : str or None, optional
         Monospace font family. ``None`` reads ``code.font`` from the config.
+    fontweight : str or int or None, optional
+        Font weight, a named weight or an integer 100-900. ``None`` reads
+        ``code.fontweight``.
     fontsize : float or None, optional
         Font size in points. ``None`` reads ``code.fontsize``.
     color : str or None, optional
@@ -273,10 +276,10 @@ class Code(Group):
         Character count of the longest line.
     char_width, cap_height : float
         Advance width and cap height in cm of one character of ``font`` at
-        ``fontsize``.
+        ``fontsize`` and ``fontweight``.
     line_step : float
         Vertical distance in cm between consecutive lines.
-    title, width, font, fontsize, color, bg_color, header_bg_color, title_color, padding, corner_radius, line_height, numbers, numbers_start, numbers_color
+    title, width, font, fontweight, fontsize, color, bg_color, header_bg_color, title_color, padding, corner_radius, line_height, numbers, numbers_start, numbers_color
         The resolved value of the parameter carrying the same name.
     """
 
@@ -288,6 +291,7 @@ class Code(Group):
         title: str | None = None,
         width: float | None = None,
         font: str | None = None,
+        fontweight: str | int | None = None,
         fontsize: float | None = None,
         color: str | None = None,
         bg_color: str | None = None,
@@ -319,6 +323,9 @@ class Code(Group):
         self.title = title
         self.width = width
         self.font = config.get("code.font") if font is None else font
+        self.fontweight = (
+            config.get("code.fontweight") if fontweight is None else fontweight
+        )
         self.fontsize = config.get("code.fontsize") if fontsize is None else fontsize
         self.color = config.get("code.color") if color is None else color
         self.bg_color = config.get("code.bg_color") if bg_color is None else bg_color
@@ -368,7 +375,9 @@ class Code(Group):
             for position in range(interval.start, interval.end):
                 contribs[position].append(interval)
 
-        self.char_width, self.cap_height = mono_metrics(self.font, self.fontsize)
+        self.char_width, self.cap_height = mono_metrics(
+            self.font, self.fontsize, self.fontweight
+        )
         self.line_step = self.line_height * self.fontsize * _PT_TO_CM
 
         text_lines = plain.split("\n")
@@ -382,7 +391,8 @@ class Code(Group):
             self.lines.append(
                 self._line_leaves(
                     line, offset, contribs, breaks, self.reveal_segments,
-                    font=self.font, fontsize=self.fontsize, color=self.color,
+                    font=self.font, fontweight=self.fontweight,
+                    fontsize=self.fontsize, color=self.color,
                 )
             )
             offset += len(line) + 1
@@ -438,7 +448,7 @@ class Code(Group):
                     self.title,
                     font=self.font,
                     fontsize=self.fontsize,
-                    weight="regular",
+                    weight=self.fontweight,
                     fill_color=self.title_color,
                     pos=(self.padding, -header_height / 2),
                     anchor="center-left",
@@ -457,7 +467,7 @@ class Code(Group):
                     str(self.numbers_start + index),
                     font=self.font,
                     fontsize=self.fontsize,
-                    weight="regular",
+                    weight=self.fontweight,
                     fill_color=self.numbers_color,
                     pos=(code_x - 1.5 * self.char_width, top_y),
                     anchor="top-right",
@@ -469,7 +479,7 @@ class Code(Group):
                     None,
                     font=self.font,
                     fontsize=self.fontsize,
-                    weight="regular",
+                    weight=self.fontweight,
                     fill_color=self.color,
                     pos=(code_x, top_y),
                     anchor="top-left",
@@ -487,6 +497,7 @@ class Code(Group):
         segment_nodes: list[list],
         *,
         font: str,
+        fontweight: str | int,
         fontsize: float,
         color: str,
     ) -> list[Text]:
@@ -514,7 +525,7 @@ class Code(Group):
             while end < n and run_key(end) == key:
                 end += 1
             leaf = Text(
-                None, font=font, fontsize=fontsize, weight="regular",
+                None, font=font, fontsize=fontsize, weight=fontweight,
                 fill_color=color, placement="inline",
             )
             leaf.content = line[start:end]
@@ -540,21 +551,23 @@ class Code(Group):
         return new
 
 
-_MONO_METRICS_CACHE: dict[tuple[str, float], tuple[float, float]] = {}
+_MONO_METRICS_CACHE: dict[tuple[str, float, str | int], tuple[float, float]] = {}
 
 
-def mono_metrics(font: str, fontsize: float) -> tuple[float, float]:
+def mono_metrics(
+    font: str, fontsize: float, fontweight: str | int
+) -> tuple[float, float]:
     """Return ``(advance width, cap height)`` in cm of a digit in ``font``
-    at ``fontsize`` points.
+    at ``fontsize`` points and ``fontweight``.
 
     In a monospace font every glyph shares the digit's advance width, so one
     cached probe measurement sizes gutters and line widths for the whole
     process (the probe itself hits the persistent measure cache across runs).
     """
-    key = (font, fontsize)
+    key = (font, fontsize, fontweight)
     metrics = _MONO_METRICS_CACHE.get(key)
     if metrics is None:
-        probe = Text("0", font=font, fontsize=fontsize, weight="regular")
+        probe = Text("0", font=font, fontsize=fontsize, weight=fontweight)
         measure_all([probe])
         metrics = (probe.get_width(), probe.get_height())
         _MONO_METRICS_CACHE[key] = metrics
