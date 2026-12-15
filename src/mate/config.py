@@ -4,11 +4,8 @@ from __future__ import annotations
 
 import logging
 import re
-from pathlib import Path
 
 _HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
-
-_MISSING = object()
 
 # Default values templates may read via ``config.get``. Keys are dotted
 # paths; a template either uses the default or hardcodes its own literal.
@@ -269,20 +266,30 @@ class Config:
         """Enable or disable DEBUG narration on the ``mate`` logger."""
         logging.getLogger("mate").setLevel(logging.DEBUG if enabled else logging.INFO)
 
-    def get(self, key: str, default: object = _MISSING) -> object:
+    def get(self, key: str) -> object:
         """Return the value registered under ``key``.
 
-        With ``default`` given, return it when ``key`` is unset: the path a
-        template uses for its ``<template>.<prop>`` keys, which carry no
-        :data:`_DEFAULTS` entry. Without ``default``, an unset key raises
-        :class:`ValueError`.
+        An undefined key raises :class:`ValueError`.
         """
-        if key in self._defaults:
-            return self._defaults[key]
-        if default is not _MISSING:
-            return default
+        if key not in self._defaults:
+            raise self._undefined_key_error(key)
+        return self._defaults[key]
+
+    def _undefined_key_error(self, key: str) -> ValueError:
+        """Return the error for the undefined ``key``.
+
+        Its message lists the defined keys of the namespace ``key`` opens
+        with, or every defined key when that namespace holds none.
+        """
+        namespace = key.split(".", 1)[0]
+        related = self.keys_under(namespace)
+        if related:
+            return ValueError(
+                f"{key!r} is not a defined config key. Defined keys under "
+                f"{namespace!r}: {', '.join(related)}."
+            )
         defined = ", ".join(sorted(self._defaults))
-        raise ValueError(
+        return ValueError(
             f"{key!r} is not a defined config key. Defined keys: {defined}."
         )
 
@@ -303,39 +310,14 @@ class Config:
         prefix = f"{namespace}."
         return sorted(key for key in self._defaults if key.startswith(prefix))
 
-    def template_names(self) -> set[str]:
-        """Return the namespace name of every template in :attr:`templates`.
-
-        A ``.py`` entry is named by its file stem; any other entry is a
-        built-in template name.
-        """
-        return {
-            Path(entry).stem if entry.endswith(".py") else entry
-            for entry in self.templates
-        }
-
     def apply_overrides(self, values: dict[str, object]) -> None:
-        """Set each key in ``values`` after checking it is allowed.
+        """Set each key in ``values`` after checking it is defined.
 
-        A key is allowed when it is a defined :data:`_DEFAULTS` key or a
-        ``<template>.<prop>`` key of a loaded template; templates own the
-        namespace carrying their name and supply their own defaults, so those
-        keys have no entry here. Any other key raises :class:`ValueError`
-        before any value is set.
+        An undefined key raises :class:`ValueError` before any value is set.
         """
-        template_names = self.template_names()
         for key in values:
-            if key in self._defaults:
-                continue
-            if "." in key and key.split(".", 1)[0] in template_names:
-                continue
-            defined = ", ".join(sorted(self._defaults))
-            namespaces = ", ".join(sorted(template_names)) or "none"
-            raise ValueError(
-                f"{key!r} is not a defined config key and is not a "
-                f"'<template>.<prop>' key of a loaded template "
-                f"(loaded templates: {namespaces}). Defined keys: {defined}."
-            )
+            if key not in self._defaults:
+                raise self._undefined_key_error(key)
         self._defaults.update(values)
 
 
