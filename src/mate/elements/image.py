@@ -4,6 +4,7 @@ from ..core.element import Anchor, HAlign, Placement
 from ..core.registry import IDKey
 from ..core.vec import VecLike
 from .picture import Picture
+from .shapes import _check_corner_radius
 
 Window = tuple[float, float, float, float]
 
@@ -60,6 +61,13 @@ class Image(Picture):
     crop : tuple of float or None, optional
         ``(x, y, width, height)`` in file fractions naming the sub-rectangle
         to draw, or ``None`` (default) for the whole file.
+    corner_radius : float or dict, optional
+        Corner rounding radius in cm, clipping the picture. A float rounds the
+        four corners by the same amount; a dict rounds each named corner on
+        its own, keyed by ``"top-left"``, ``"top-right"``, ``"bottom-left"``,
+        ``"bottom-right"``, with the corners left out staying sharp. ``0``
+        (default) keeps every corner sharp. The rounding is visual-only: the
+        bbox is the picture's.
     pos, anchor, align, placement, z_order, id
         Keyword-only. See :class:`~mate.core.element.Element`.
 
@@ -77,6 +85,8 @@ class Image(Picture):
     mask_window : tuple of float or None
         ``(x, y, width, height)`` in fractions of the drawn piece naming the
         visible part of it, or ``None`` for all of it.
+    corner_radius : float or dict
+        See ``corner_radius`` parameter.
     """
 
     def __init__(
@@ -86,6 +96,7 @@ class Image(Picture):
         width: float | None = None,
         height: float | None = None,
         crop: Window | None = None,
+        corner_radius: float | dict[str, float] = 0.0,
         pos: VecLike | None = None,
         anchor: Anchor = "center",
         align: HAlign | None = None,
@@ -106,6 +117,9 @@ class Image(Picture):
         )
         self.crop_window: Window | None = _checked_window(crop, "crop")
         self.mask_window: Window | None = None
+        self.corner_radius: float | dict[str, float] = _check_corner_radius(
+            corner_radius
+        )
 
     def crop(
         self,
@@ -148,6 +162,17 @@ class Image(Picture):
     def get_mask(self) -> Window | None:
         """Return the visible window ``(x, y, width, height)``, or ``None``."""
         return self.mask_window
+
+    def get_corner_radius(self) -> float | dict[str, float]:
+        return self.corner_radius
+
+    def set_corner_radius(self, corner_radius: float | dict[str, float]) -> Image:
+        """Set the corner rounding radius in cm, as a float or a per-corner dict.
+
+        Visual-only: the bbox is the picture's, so the bbox cache is untouched.
+        """
+        self.corner_radius = _check_corner_radius(corner_radius)
+        return self
 
     def set_crop(self, window: Window | None) -> None:
         """Set the drawn sub-rectangle, or clear it with ``None``.

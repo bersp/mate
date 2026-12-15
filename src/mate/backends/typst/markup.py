@@ -567,7 +567,8 @@ def _wrap_align(body: str, text_align: str | None) -> str:
 
 
 def _typst_radius(corner_radius: float | dict[str, float]) -> str:
-    """Emit the ``radius:`` argument of a ``#rect``, empty when every corner is sharp.
+    """Emit the ``radius:`` argument of a ``#rect`` or a ``#box``, empty when
+    every corner is sharp.
 
     A float becomes a single length; a dict becomes the per-corner dictionary
     Typst takes, with the corners left out staying sharp.
@@ -755,12 +756,17 @@ def _image_markup(el: Image) -> str:
     image sits in a block of its own full height, which holds it against
     the top of the box, moved by the negative offset that lands the
     rectangle's top-left at the box origin.
+
+    A corner radius rounds the corners of that clipping box; an image with
+    neither crop nor mask sits in a ``#box(clip: true)`` of its own size.
     """
     crop_x, crop_y, crop_w, crop_h = el.crop_window or (0.0, 0.0, 1.0, 1.0)
     width = None if el.width is None else el.width / crop_w
     height = None if el.height is None else el.height / crop_h
+    radius = _typst_radius(el.corner_radius)
     if el.crop_window is None and el.mask_window is None:
-        return _image_file_markup(el.path, width, height)
+        body = _image_file_markup(el.path, width, height)
+        return f"#box(clip: true{radius})[{body}]" if radius else body
     path = _typst_file_path(el.path)
     mask_x, mask_y, mask_w, mask_h = el.mask_window or (0.0, 0.0, 1.0, 1.0)
     x = crop_x + mask_x * crop_w
@@ -778,7 +784,7 @@ def _image_markup(el: Image) -> str:
     return (
         f'#context {{ let nat = measure(image("{path}")); {sizes}'
         f'let im = image("{path}", width: iw, height: ih); '
-        f"box(clip: true, width: iw * {w}, height: ih * {h}, "
+        f"box(clip: true, width: iw * {w}, height: ih * {h}{radius}, "
         f"block(height: ih, move(dx: -iw * {x}, dy: -ih * {y}, im))) }}"
     )
 
