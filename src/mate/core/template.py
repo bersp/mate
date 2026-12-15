@@ -463,7 +463,8 @@ class PresentationTemplateBase:
         region's width and anchored within the union bbox of the id's elements
         (computed after arrange), which it replaces from its reveal step onward,
         in their place in the draw order, without moving the surrounding
-        content. ``anchor`` defaults to the
+        content. What a ``> pause`` in the body puts on a later step holds its
+        space and shows from that step. ``anchor`` defaults to the
         original region's anchor and sets both the body's stacking and placement.
         """
         target_id, anchor = eval_call(args, lambda id, anchor=None: (id, anchor))
@@ -489,9 +490,13 @@ class PresentationTemplateBase:
             self.dispatch_block(block)
         self._region_override = None
 
-        body = [el for el in self._root_elements() if id(el) not in before]
-        for el in body:
-            self._remove_root(el)
+        body = []
+        for body_step, elements in enumerate(self.current_slide.steps):
+            for el in [el for el in elements if id(el) not in before]:
+                elements.remove(el)
+                body.append(el)
+                if body_step > step:
+                    self.current_slide.reveals.append((body_step, el))
         temp.arrange()
         self._overwrites.append((Group(children=body), targets, anchor, step))
 
@@ -566,13 +571,6 @@ class PresentationTemplateBase:
             if el in region.elements:
                 return region
         raise ValueError(f"{el!r} is not a top-level element of any region")
-
-    def _remove_root(self, el: Element) -> None:
-        """Remove ``el`` from whichever reveal step of the current slide holds it."""
-        for step in self.current_slide.steps:
-            if el in step:
-                step.remove(el)
-                return
 
     def _resolve_overwrites(self) -> None:
         """Place each overwrite body in its target bbox, in the place of what
