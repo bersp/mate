@@ -121,7 +121,8 @@ A deck is one Markdown file. `mate deck.md` writes `deck.pdf` next to it.
 1. Run `mate --info deck.md` and read it (section 2). Templates, config keys,
    colors, commands, regions and fonts are installation-dependent.
 2. Write the deck.
-3. Build with the checks on: `mate deck.md --warn`.
+3. Build with the checks on: `mate deck.md --warn`. A mistake in the deck stops
+   the build with one line, `deck.md:<line>: slide <n> (<title>): <message>`.
 4. Render every page to an image (`mate deck.md --png --out .mate_cache`) and
    look at every one of them (section 9). `--png` writes the images in place of
    the PDF.
