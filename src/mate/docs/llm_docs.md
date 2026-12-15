@@ -643,9 +643,10 @@ self.animate(ball, lambda el, t: el.shift((10 * t, 2 * math.sin(math.pi * t))), 
 ```
 ````
 
-A move or a fade costs nothing at build time. A change of shape, colour,
-rotation, scale or text draws one frame per 1/60 s of its duration: keep those
-short and few.
+A move, a rotation, a scale or a fade costs next to nothing at build time. A
+change of shape, colour, size or text draws one frame per 1/60 s of its
+duration: keep those short and few. A video keeps playing while its element
+moves, turns or scales.
 
 ## 8. Drawings and Python
 
