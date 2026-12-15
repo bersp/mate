@@ -707,7 +707,9 @@ takes `id=` and `z_order=`.
 
 The default is a solid black fill with no stroke; an outline is
 `fill_opacity=0, stroke_width=0.05`. `Line` and `Arrow` fill nothing and take
-the stroke fields alone. Every field in the table is a constructor keyword;
+the stroke fields alone. A `Curve` with no `Close()` is a line too: it fills
+nothing unless given a fill, and it is stroked at `line.stroke_width` unless
+given a `stroke_width`. Every field in the table is a constructor keyword;
 the calls in the Placing table below are methods on the built element
 (`Rectangle(3, 1, fill_color="red").rotate(15)`), and `color=` is a span
 property, not a keyword (section 11).
@@ -789,11 +791,12 @@ subtree, and it moves as a unit. Its setters reach every descendant carrying
 the field, labels included: a tint meant for the shapes alone is set on them,
 not on the group.
 
-A `Text`'s box is its line box, ascent and descent included: at 20 pt that is
-about half a centimetre of empty space above and below the glyphs. A `gap`
-between two stacked texts is measured between the boxes, and the white a
-reader sees is the gap minus that slack; a display-size title over a small
-line wants a gap of 0.5 cm or more before any daylight shows.
+A `Text`'s box runs from the top of its capitals to its baseline: at 20 pt
+that is about 0.5 cm. Descenders (`g`, `p`, `q`) and the accents of capitals
+fall outside it, a quarter of the font size below and above. A `gap` between
+two stacked texts is measured between the boxes: a rule or a shape right under
+a text wants a gap of that quarter of the font size, 0.18 cm at 20 pt, before
+it clears a descender.
 
 `arrange(elements, pos, anchor, gap=0.0, width=None, direction="column")`
 stacks a list from top to bottom and anchors the stack as a whole. It is what a
@@ -1288,7 +1291,7 @@ region map. Write `my_template.py` beside the Markdown file and list it as
 ```python
 from __future__ import annotations
 
-from mate import Group, PresentationTemplateBase, Rectangle, config
+from mate import Group, PresentationTemplateBase, Rectangle, Text, VSpace, config
 
 
 class PresentationTemplate(PresentationTemplateBase):
@@ -1310,6 +1313,7 @@ class PresentationTemplate(PresentationTemplateBase):
 
     def setup_layout(self) -> None:
         """Adjust the regions built from the resolved configuration."""
+        # Each value moves its border outward; a negative one moves it inward.
         self.layout.get("title").adjust_borders(bottom=-0.5)
 
     def background(self) -> Group:
@@ -1318,6 +1322,40 @@ class PresentationTemplate(PresentationTemplateBase):
         group = Group(anchor="top-left")
         group.add(Rectangle(W, H, fill_color="my_template.paper"))
         return group
+
+    def add_title(self) -> Group:
+        """Build the current slide's title: the title, a rule, the subtitle."""
+        slide = self.current_slide
+        region = self.layout.get("title")
+        pieces = []
+        if slide.title is not None:
+            pieces.append(
+                Text(
+                    slide.title,
+                    font=config.get("title.font"),
+                    fontsize=config.get("title.fontsize"),
+                    weight=config.get("title.fontweight"),
+                    fill_color=config.get("title.color"),
+                    max_width=region.width,
+                )
+            )
+            pieces += [VSpace(0.25), Rectangle(1.0, 0.05, fill_color="my_template.accent")]
+        if slide.subtitle is not None:
+            pieces.append(
+                Text(
+                    slide.subtitle,
+                    font=config.get("subtitle.font"),
+                    fontsize=config.get("subtitle.fontsize"),
+                    fill_color=config.get("subtitle.color"),
+                    max_width=region.width,
+                )
+            )
+        members = Group()
+        for piece in pieces:
+            region.add(piece)  # the region stacks them when the slide ends
+            members.add(piece)
+        slide.add(members)
+        return members
 ```
 
 Rules that come from the machinery:
@@ -1532,11 +1570,11 @@ accents. Re-set those names in the new template's `setup()`, take the palette fr
 and keep the contrast of `flow`. Shift the grays toward the new hue; an accent
 (`red`, `blue`, ...) keeps its hue, and the deck's spans keep reading right.
 The page under the background is white: a tinted page is a full-slide
-`Rectangle` in a `background()` that adds `super().background()` after it. An
-`add_title()` stacks its pieces (eyebrow, title, subtitle) in the `title`
-region, which places them when the slide ends: a rule or a tag of the title
-goes into that stack, between the pieces, in an `add_title()` that builds them
-all, as the one in `templates/flow.py` does. The
+`Rectangle` in a `background()` that adds `super().background()` after it. A rule
+or a tag of the title goes into the stack of an `add_title()` that builds every
+piece, as the one under "Writing a template" does; the pieces have no position
+until the slide ends. `flow` puts the running section above the title, as an
+eyebrow: `on_directive` receives it as `directive.get("section")`. The
 front matter wins over any template: comment out every line in it that the
 template takes over. Build, render with `--png` and look at the pages, the
 cover first.
