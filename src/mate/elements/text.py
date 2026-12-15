@@ -113,6 +113,11 @@ class Text(Drawable):
     letter_spacing : float or None, optional
         Extra spacing between letters, in em (relative to ``fontsize``).
         ``None`` (default) adds none.
+    stretch : float or None, optional
+        Glyph width as a percentage of the normal width, from ``50`` to
+        ``200``: ``75`` is condensed, ``125`` expanded. It selects the face of
+        that width in a family that ships one and has no effect in any other.
+        ``None`` (default) uses the normal width.
     case : str or None, optional
         ``"upper"`` or ``"lower"`` transforms the literal text of the block
         and of every span inside it, leaving the markup alone: a code span,
@@ -163,6 +168,8 @@ class Text(Drawable):
         See ``style`` parameter.
     letter_spacing : float or None
         See ``letter_spacing`` parameter.
+    stretch : float or None
+        See ``stretch`` parameter.
     max_width : float or None
         Wrap width in cm, or ``None`` for no wrapping.
     text_align : HAlign or None
@@ -180,6 +187,7 @@ class Text(Drawable):
         weight: str | int | None = None,
         style: str | None = None,
         letter_spacing: float | None = None,
+        stretch: float | None = None,
         case: str | None = None,
         max_width: float | None = None,
         text_align: HAlign | None = None,
@@ -229,6 +237,7 @@ class Text(Drawable):
         self.weight: str | int | None = weight
         self.style: str | None = style
         self.letter_spacing: float | None = letter_spacing
+        self.stretch: float | None = stretch
         self.max_width: float | None = max_width
         self.text_align: HAlign | None = text_align
         self.line_gap: float = (
@@ -283,6 +292,7 @@ class Text(Drawable):
                     self._set_field("weight", weight, propagate=True)
                     self._set_field("style", style, propagate=True)
                     self._set_field("letter_spacing", letter_spacing, propagate=True)
+                    self._set_field("stretch", stretch, propagate=True)
                     self._set_field("fill_color", self.fill_color, propagate=True)
                     self._set_field("fill_opacity", fill_opacity, propagate=True)
             # Strip inherited defaults off math fragments so each carries only
@@ -327,6 +337,9 @@ class Text(Drawable):
 
     def get_letter_spacing(self) -> float | None:
         return self.letter_spacing
+
+    def get_stretch(self) -> float | None:
+        return self.stretch
 
     def get_max_width(self) -> float | None:
         return self.max_width
@@ -381,6 +394,15 @@ class Text(Drawable):
         Geometric mutator: invalidates the bbox cache of this element's tree.
         """
         self._set_field("letter_spacing", letter_spacing, propagate)
+        self._invalidate_tree()
+        return self
+
+    def set_stretch(self, stretch: float | None, propagate: bool = True) -> Text:
+        """Set ``stretch`` (percent); ``propagate`` (default) rewrites Text descendants.
+
+        Geometric mutator: invalidates the bbox cache of this element's tree.
+        """
+        self._set_field("stretch", stretch, propagate)
         self._invalidate_tree()
         return self
 
@@ -575,6 +597,7 @@ _MATH_INHERITED_STYLES = (
     "weight",
     "style",
     "letter_spacing",
+    "stretch",
     "font",
     "fontsize",
 )

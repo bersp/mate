@@ -508,6 +508,8 @@ def _text_style_attrs(el: Text, *, with_paint: bool = True) -> list[str]:
         attrs.append(f'style: "{el.style}"')
     if el.letter_spacing is not None:
         attrs.append(f"tracking: {el.letter_spacing}em")
+    if el.stretch is not None:
+        attrs.append(f"stretch: {el.stretch}%")
     if with_paint and not (
         el.fill_color is None and el.fill_opacity is None and el.opacity is None
     ):
