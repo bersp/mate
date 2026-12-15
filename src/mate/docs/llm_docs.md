@@ -596,6 +596,9 @@ Replaces the tagged block inside its own box; nothing around it moves.
 ```
 ````
 
+A `> pause` inside an `overwrite` body reveals the body in steps, each part
+holding its space from the first one.
+
 An `alternate` reserves the height of its tallest variant; content below it
 never moves. Each `> alt` opens a reveal step, a `> pause` inside a variant
 reveals that variant cumulatively before the next one takes over, and a block
@@ -646,7 +649,8 @@ self.animate(ball, lambda el, t: el.shift((10 * t, 2 * math.sin(math.pi * t))), 
 A move, a rotation, a scale or a fade costs next to nothing at build time. A
 change of shape, colour, size or text draws one frame per 1/60 s of its
 duration: keep those short and few. A video keeps playing while its element
-moves, turns or scales.
+moves, turns or scales, and shows its preview while one of the other changes
+plays on it.
 
 ## 8. Drawings and Python
 
