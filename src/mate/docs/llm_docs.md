@@ -430,6 +430,9 @@ config:
 
 Raw Typst is allowed inside math (`#box(stroke: 0.5pt, inset: 5pt)[$ ... $]`).
 
+An inline formula stays on one line. One wider than its line sticks out of it:
+write it as display math.
+
 Body text keeps Typst's typographic shorthands: `---` renders an em dash, `--`
 an en dash, and straight quotes turn curly. Every other character prints as
 itself, `~` included; a non-breaking space is the character U+00A0, typed into
