@@ -438,6 +438,7 @@ class Code(Group):
                     self.title,
                     font=self.font,
                     fontsize=self.fontsize,
+                    weight="regular",
                     fill_color=self.title_color,
                     pos=(self.padding, -header_height / 2),
                     anchor="center-left",
@@ -456,6 +457,7 @@ class Code(Group):
                     str(self.numbers_start + index),
                     font=self.font,
                     fontsize=self.fontsize,
+                    weight="regular",
                     fill_color=self.numbers_color,
                     pos=(code_x - 1.5 * self.char_width, top_y),
                     anchor="top-right",
@@ -467,6 +469,7 @@ class Code(Group):
                     None,
                     font=self.font,
                     fontsize=self.fontsize,
+                    weight="regular",
                     fill_color=self.color,
                     pos=(code_x, top_y),
                     anchor="top-left",
@@ -511,8 +514,8 @@ class Code(Group):
             while end < n and run_key(end) == key:
                 end += 1
             leaf = Text(
-                None, font=font, fontsize=fontsize, fill_color=color,
-                placement="inline",
+                None, font=font, fontsize=fontsize, weight="regular",
+                fill_color=color, placement="inline",
             )
             leaf.content = line[start:end]
             leaf.verbatim = True
@@ -550,7 +553,7 @@ def _mono_metrics(font: str, fontsize: float) -> tuple[float, float]:
     key = (font, fontsize)
     metrics = _MONO_METRICS_CACHE.get(key)
     if metrics is None:
-        probe = Text("0", font=font, fontsize=fontsize)
+        probe = Text("0", font=font, fontsize=fontsize, weight="regular")
         measure_all([probe])
         metrics = (probe.get_width(), probe.get_height())
         _MONO_METRICS_CACHE[key] = metrics

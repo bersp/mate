@@ -105,7 +105,8 @@ class Text(Drawable):
     weight : str or int or None, optional
         Font weight: a Typst weight name (``"regular"``, ``"bold"``,
         ``"light"``, ``"medium"``, ``"semibold"``, ``"black"``, ...) or an
-        integer 100-900. ``None`` (default) uses Typst's default weight.
+        integer 100-900. ``None`` (default) reads ``text.fontweight`` from
+        the config.
     style : str or None, optional
         Font style: ``"normal"``, ``"italic"``, or ``"oblique"``. ``None``
         (default) uses Typst's default (``"normal"``).
@@ -156,7 +157,8 @@ class Text(Drawable):
     fontsize : float
         Font size in points.
     weight : str or int or None
-        See ``weight`` parameter.
+        Font weight; ``None`` on a node that takes the weight of the text
+        around it.
     style : str or None
         See ``style`` parameter.
     letter_spacing : float or None
@@ -221,6 +223,7 @@ class Text(Drawable):
         self.math_display: bool = False
         font = config.get("text.font") if font is None else font
         fontsize = config.get("text.fontsize") if fontsize is None else fontsize
+        weight = config.get("text.fontweight") if weight is None else weight
         self.font: str = font
         self.fontsize: float = fontsize
         self.weight: str | int | None = weight
