@@ -101,9 +101,8 @@ class PresentationTemplate(PresentationTemplateBase):
         super().on_directive(directive)
 
     def background(self) -> Group:
-        """Return the backdrop of the current kind of slide, shared by every
-        slide of that kind."""
-        return self._backdrop(self.current_slide.is_cover)
+        """Return a copy of the backdrop of the current kind of slide."""
+        return self._backdrop(self.current_slide.is_cover).copy()
 
     @functools.cache
     def _backdrop(self, is_cover: bool) -> Group:
