@@ -15,6 +15,7 @@ from .core import (
     measure_all,
 )
 from .elements import (
+    Arc,
     Arrow,
     ArrowTip,
     BarTip,
@@ -54,6 +55,7 @@ __all__ = [
     "Presentation",
     "Slide",
     "Snapshot",
+    "Arc",
     "Arrow",
     "ArrowTip",
     "BarTip",

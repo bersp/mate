@@ -786,6 +786,130 @@ class Curve(Drawable):
         return f"segments={len(self.segments)}"
 
 
+def _arc_segments(
+    circle_center: Vec, radius: float, start_angle: float, sweep_angle: float
+) -> list[CurveSegment]:
+    """Return the segments drawing a circular arc as cubic Béziers.
+
+    The arc is cut at every multiple of 90 degrees it crosses. Each cubic
+    spans a quarter turn at most and stays inside one quadrant of the circle,
+    where its control points lie within the box bounding its endpoints: the
+    box bounding every point is the box bounding the arc.
+    """
+    end_angle = start_angle + sweep_angle
+    low, high = min(start_angle, end_angle), max(start_angle, end_angle)
+    cuts = [
+        90.0 * quarter
+        for quarter in range(math.floor(low / 90) + 1, math.ceil(high / 90))
+    ]
+    if sweep_angle < 0:
+        cuts.reverse()
+    angles = [math.radians(a) for a in (start_angle, *cuts, end_angle)]
+
+    def point(angle: float) -> Vec:
+        return Vec(circle_center + radius * Vec(math.cos(angle), math.sin(angle)))
+
+    def tangent(angle: float) -> Vec:
+        return Vec(-math.sin(angle), math.cos(angle))
+
+    segments: list[CurveSegment] = [MoveTo(point(angles[0]))]
+    for a, b in zip(angles, angles[1:]):
+        handle = radius * 4 / 3 * math.tan((b - a) / 4)
+        segments.append(
+            CubicTo(
+                point(a) + handle * tangent(a),
+                point(b) - handle * tangent(b),
+                point(b),
+            )
+        )
+    return segments
+
+
+class Arc(Curve):
+    """Open circular arc.
+
+    The arc starts at ``start_angle`` on the circle of ``radius`` around
+    ``circle_center`` and turns through ``sweep_angle``. Angles are in degrees,
+    counterclockwise from the ``+x`` direction; a negative ``sweep_angle``
+    turns clockwise, and ``360`` draws the whole circle. The arc is a
+    :class:`Curve` with no :class:`Close`: it draws as a line, and ``_pos`` and
+    the bbox are the centre and the size of the box bounding the arc.
+
+    Parameters
+    ----------
+    radius : float
+        Radius in cm. Positional.
+    start_angle, sweep_angle : float
+        Angle the arc starts at and angle it turns through, in degrees.
+        Positional. ``sweep_angle`` lies in ``-360..360``.
+    circle_center : VecLike, optional
+        Centre of the arc's circle in cm. Default ``(0, 0)``.
+    placement, z_order, id, fill_color, stroke_color, fill_opacity, stroke_width, stroke_dash, stroke_cap, stroke_join, stroke_opacity
+        Keyword-only. See :class:`Curve`.
+
+    Attributes
+    ----------
+    radius, start_angle, sweep_angle : float
+        See the parameters of the same names.
+    circle_center : Vec
+        The centre of the arc's circle relative to the arc's centre
+        (``_pos``); :meth:`get_circle_center` returns the centre itself.
+    """
+
+    def __init__(
+        self,
+        radius: float,
+        start_angle: float,
+        sweep_angle: float,
+        *,
+        circle_center: VecLike = (0.0, 0.0),
+        placement: Placement = "fixed",
+        z_order: float | None = None,
+        id: IDKey | list[IDKey] | None = None,
+        fill_color: str | None = None,
+        stroke_color: str | None = None,
+        fill_opacity: float | None = None,
+        stroke_width: float | None = None,
+        stroke_dash: str | list[float] | None = None,
+        stroke_cap: str | None = None,
+        stroke_join: str | None = None,
+        stroke_opacity: float | None = None,
+    ) -> None:
+        if not -360 <= sweep_angle <= 360:
+            raise ValueError(
+                f"Arc sweep_angle must be in -360..360 degrees, got {sweep_angle!r}."
+            )
+        circle_center = Vec(circle_center)
+        super().__init__(
+            _arc_segments(circle_center, radius, start_angle, sweep_angle),
+            placement=placement,
+            z_order=z_order,
+            id=id,
+            fill_color=fill_color,
+            stroke_color=stroke_color,
+            fill_opacity=fill_opacity,
+            stroke_width=stroke_width,
+            stroke_dash=stroke_dash,
+            stroke_cap=stroke_cap,
+            stroke_join=stroke_join,
+            stroke_opacity=stroke_opacity,
+        )
+        self.radius: float = radius
+        self.start_angle: float = start_angle
+        self.sweep_angle: float = sweep_angle
+        self.circle_center: Vec = Vec(circle_center - self._pos)
+
+    def get_circle_center(self) -> Vec:
+        """Return the centre of the arc's circle."""
+        return Vec(self._pos + self.circle_center)
+
+    def _repr_fields(self) -> str:
+        return (
+            f"radius={self.radius:.4g}, start_angle={self.start_angle:.4g}, "
+            f"sweep_angle={self.sweep_angle:.4g}"
+        )
+
+
 def _unit(delta: Vec) -> Vec:
     """Return ``delta`` scaled to unit length."""
     return Vec(delta / math.hypot(delta.x, delta.y))

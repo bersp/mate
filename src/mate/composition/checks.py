@@ -16,7 +16,7 @@ from ..config import config
 from ..core.element import Element, measure_all, union_bbox
 from ..core.vec import Vec
 from ..elements.group import Group
-from ..elements.shapes import Arrow, Curve, Line, LineTo, MoveTo
+from ..elements.shapes import Arrow, CubicTo, Curve, Line, LineTo, MoveTo, QuadTo
 from ..elements.spacing import HSpace, VSpace
 from ..elements.text import Text
 from ..log import logger
@@ -26,6 +26,9 @@ from .layout import Layout, Region
 
 # An overlap thinner than this in either axis is two boxes touching.
 _TOLERANCE = 0.01  # cm
+
+# The chords a Bézier step of a path is read as.
+_BEZIER_CHORDS = 8
 
 # Overlaps smaller than this are below what a reader sees.
 _MIN_AREA = 0.01  # cm2
@@ -152,19 +155,47 @@ Segment = tuple[Vec, Vec]
 def _segments_of(el: Element) -> list[Segment] | None:
     """Return the straight segments ``el`` draws, or ``None`` for a shape read as a box.
 
-    A :class:`Line` is one segment. A :class:`Curve` of ``MoveTo`` and
-    ``LineTo`` steps (an open arrow marker) is the polyline through them.
+    A :class:`Line` is one segment. A :class:`Curve` with no ``Close`` (an
+    open arrow marker, an :class:`Arc`) is the polyline through its steps,
+    each Bézier step cut into :data:`_BEZIER_CHORDS` chords.
     """
     if isinstance(el, Line):
         return [(el.get_start(), el.get_end())]
     if isinstance(el, Curve):
         points: list[Vec] = []
         for segment in el.get_segments():
-            if not isinstance(segment, (MoveTo, LineTo)):
+            if isinstance(segment, (MoveTo, LineTo)):
+                points.append(segment.point)
+            elif isinstance(segment, CubicTo):
+                points.extend(
+                    _bezier_chord_ends(
+                        points[-1],
+                        segment.control_start,
+                        segment.control_end,
+                        segment.point,
+                    )
+                )
+            elif isinstance(segment, QuadTo):
+                points.extend(
+                    _bezier_chord_ends(points[-1], segment.control, segment.point)
+                )
+            else:
                 return None
-            points.append(segment.point)
         return list(zip(points, points[1:]))
     return None
+
+
+def _bezier_chord_ends(*controls: Vec) -> list[Vec]:
+    """Return the end of each of the :data:`_BEZIER_CHORDS` chords along the
+    Bézier curve of ``controls``, at evenly spaced parameters (de Casteljau)."""
+    ends: list[Vec] = []
+    for step in range(1, _BEZIER_CHORDS + 1):
+        t = step / _BEZIER_CHORDS
+        points = list(controls)
+        while len(points) > 1:
+            points = [(1 - t) * p + t * q for p, q in zip(points, points[1:])]
+        ends.append(points[0])
+    return ends
 
 
 def _segment_crosses_box(
@@ -225,7 +256,7 @@ def _cross(
     other_bbox: tuple[float, float, float, float],
 ) -> bool:
     """Return whether two drawn elements cross: by segment for a line or an open
-    marker, by box for everything else."""
+    path, by box for everything else."""
     segments, other_segments = _segments_of(el), _segments_of(other)
     if segments is not None and other_segments is not None:
         return _any_segments_cross(segments, other_segments)
@@ -261,9 +292,11 @@ def find_collisions(
     the other is a deliberate arrangement (a label inside a shape, a slide
     background, the lines of a code block) and is left out, as are the pieces
     of a single arrow. The boxes are the measured bounding boxes, except that
-    a :class:`Line` (an arrow's shaft included) is its segment: it reports
-    against a box its stroke enters and against a segment it intersects, and
-    a diagonal shaft passes the boxes its own box spans.
+    a :class:`Line` (an arrow's shaft included) is its segment and a
+    :class:`Curve` with no ``Close`` (an :class:`Arc` included) the chords
+    along it: it reports against a box its stroke enters and against a
+    segment it intersects, and a diagonal shaft passes the boxes its own box
+    spans.
 
     Each box grows by the ink its stroke lays outside it, which gives a
     horizontal line the height a reader sees.
