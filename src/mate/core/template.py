@@ -937,7 +937,7 @@ class PresentationTemplateBase:
         color = config.get("text.color") if color is None else color
 
         indent = self.content_indent
-        cap_height = self._cap_height()
+        cap_height = self.cap_height()
         bullet, bullet_width = self.make_bullet(symbol, color)
 
         text_x = bullet_width + spacing
@@ -964,12 +964,17 @@ class PresentationTemplateBase:
         ``list.bullet.scale``; a :class:`Text` symbol keeps its own size.
         The bullet is returned unplaced.
         """
-        size = self._cap_height() * config.get("list.bullet.scale")
+        size = self.cap_height() * config.get("list.bullet.scale")
         bullet = self._make_bullet_symbol(symbol, size, color)
         return bullet, bullet.get_width()
 
-    def _cap_height(self) -> float:
-        """Return the height of ``"A"`` measured in the current body font."""
+    def cap_height(self) -> float:
+        """Return the cap height of the body font in cm.
+
+        The height of an ``"A"`` set in ``text.font`` at ``text.fontsize`` and
+        ``text.fontweight``, which is the measured height of one line of body
+        text. The font is measured once per font, size and weight.
+        """
         key = (
             config.get("text.font"),
             config.get("text.fontsize"),
@@ -1185,7 +1190,7 @@ class PresentationTemplateBase:
 
         Stacks ``title`` and any of ``subtitle``, ``author`` and ``date`` found
         in ``props`` as text in the ``full_with_margins`` region, and places
-        ``logos`` with :meth:`_cover_logos` in that region; other properties are
+        ``logos`` with :meth:`cover_logos` in that region; other properties are
         ignored. A list for ``subtitle``, ``author`` or ``date`` sets one line
         per item. A template overrides this to change the layout.
         """
@@ -1194,7 +1199,7 @@ class PresentationTemplateBase:
 
         logos = props.get("logos")
         if logos is not None:
-            for logo in self._cover_logos(logos, region):
+            for logo in self.cover_logos(logos, region):
                 members.add(logo)
 
         title_el = Text(
@@ -1233,9 +1238,15 @@ class PresentationTemplateBase:
         self.current_slide.add(members)
         return members
 
-    def _cover_logos(self, logos: str | list[str], frame: Region) -> list[Image]:
-        """Return one :class:`Image` per path in ``logos``, set in a row at the
-        ``cover.logos.anchor`` point of ``frame``."""
+    def cover_logos(self, logos: str | list[str], frame: Region) -> list[Image]:
+        """Return the logos of a cover, set in a row inside ``frame``.
+
+        ``logos`` is one image path or a list of them. Each becomes an
+        :class:`Image` ``cover.logos.height`` cm tall; the row is spaced by
+        ``cover.logos.gap`` and sits at the ``cover.logos.anchor`` point of
+        ``frame``. The images are returned placed and attached to no slide
+        and no region.
+        """
         anchor = config.get("cover.logos.anchor")
         paths = [logos] if isinstance(logos, str) else logos
         row = [Image(path, height=config.get("cover.logos.height")) for path in paths]

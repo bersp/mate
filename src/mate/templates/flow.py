@@ -171,7 +171,7 @@ class PresentationTemplate(PresentationTemplateBase):
         logos = props.get("logos")
         if logos is not None:
             frame = Region.from_vertices((left_x, H / 2 - 0.9), (-left_x, -H / 2 + 0.9))
-            elements += self._cover_logos(logos, frame)
+            elements += self.cover_logos(logos, frame)
         meta = [part for part in (lines.get("author"), lines.get("date")) if part]
         if meta:
             elements.append(
