@@ -895,7 +895,8 @@ class PresentationTemplateBase:
         between symbol and text. The text wraps within the region's remaining
         width and hangs-indents under itself; the symbol is centered on the
         first text line. Remaining keyword arguments are forwarded to
-        :class:`Text`. The item is a single :class:`Group`, so the region's
+        :class:`Text`: the wrapped lines are spaced by ``line_gap``, the
+        ``text.line_gap`` config value when not passed. The item is a single :class:`Group`, so the region's
         :meth:`~mate.composition.layout.Region.arrange` stacks whole items with
         its own gap, independent of blank lines in the source.
         """
@@ -911,7 +912,6 @@ class PresentationTemplateBase:
 
         text_x = bullet_width + spacing
         text_kwargs.setdefault("max_width", target_region.width - indent - text_x)
-        text_kwargs.setdefault("line_gap", target_region.arrange_gap)
         body = Text(text, pos=(text_x, 0), anchor="top-left", **text_kwargs)
 
         bullet.set_anchor("center")
@@ -1198,9 +1198,10 @@ class PresentationTemplateBase:
         keyword arguments are forwarded to :class:`Text`. With no ``text_align``,
         the wrapped lines follow ``align`` (see :meth:`Text.get_text_align`), so a
         single ``align`` both places the box and aligns its lines; pass
-        ``text_align`` to override only the lines. ``line_gap`` defaults to the
-        region's ``arrange_gap``, so a wrapped paragraph's inter-line gap matches
-        the gap between elements stacked in the region.
+        ``text_align`` to override only the lines. The wrapped lines are
+        spaced by ``line_gap``, the ``text.line_gap`` config value when not
+        passed; the region's ``arrange_gap`` spaces the text from the elements
+        stacked around it.
 
         With ``floating=True`` the text is not added to the region: the region's
         :meth:`~mate.composition.layout.Region.arrange` does not stack it and it
@@ -1211,7 +1212,6 @@ class PresentationTemplateBase:
         target_region = self.resolve_region(region)
         indent = self.content_indent
         text_kwargs.setdefault("max_width", target_region.width - indent)
-        text_kwargs.setdefault("line_gap", target_region.arrange_gap)
         el = Text(text, align=align, **text_kwargs)
         el.indent = indent
         self.current_slide.add(el)
