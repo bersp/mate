@@ -170,7 +170,7 @@ class PresentationTemplate(PresentationTemplateBase):
         if meta:
             elements.append(
                 Text(
-                    "~ · ~".join(meta),
+                    "\u00a0·\u00a0".join(meta),
                     font=config.get("cover.author.font"),
                     fontsize=config.get("cover.author.fontsize"),
                     weight=config.get("cover.author.fontweight"),
