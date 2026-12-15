@@ -21,6 +21,21 @@ from .slide import Slide, Snapshot
 from .template import PresentationTemplateBase
 
 
+def _numbered_files(path: Path) -> dict[Path, int]:
+    """Return the files a ``{n}`` in the name of ``path`` numbers, each with
+    its modification time in nanoseconds; none for a name with no ``{n}``."""
+    prefix, placeholder, suffix = path.name.partition("{n}")
+    if not placeholder:
+        return {}
+    return {
+        entry: entry.stat().st_mtime_ns
+        for entry in path.parent.iterdir()
+        if entry.name.startswith(prefix)
+        and entry.name.endswith(suffix)
+        and entry.name[len(prefix) : len(entry.name) - len(suffix)].isdigit()
+    }
+
+
 class Presentation(PresentationTemplateBase):
     """Top-level presentation built on a template."""
 
@@ -208,7 +223,8 @@ class Presentation(PresentationTemplateBase):
         in pixels per inch and is unused by the other formats. Raises on any
         other suffix, if any slide is still open (call
         :meth:`Presentation.end_slide` first) or, when ``total_slides`` was
-        declared, if the slide counter ends anywhere else.
+        declared, if the slide counter ends anywhere else. A page file a
+        build before this one numbered and this one does not write is removed.
         """
         path = Path(path) if path is not None else Path(f"{self.name}.pdf")
         check_output_suffix(path, (*DOCUMENT_SUFFIXES, ".html"), "Presentation.write")
@@ -249,7 +265,11 @@ class Presentation(PresentationTemplateBase):
                 deck.animations,
             )
         else:
+            numbered = _numbered_files(path)
             self._renderer.compile_document(pages, canvas, path, ppi)
+            for old, modified in numbered.items():
+                if old.stat().st_mtime_ns == modified:
+                    old.unlink()
         logger.info(
             "[green b]Ready[/green b]",
             extra={"markup": True, "highlighter": None},
