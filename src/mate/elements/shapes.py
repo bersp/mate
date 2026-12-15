@@ -673,9 +673,11 @@ class Curve(Drawable):
     :meth:`~mate.core.element.Element.move_to`,
     :meth:`~mate.core.element.Element.shift`, and region arrangement.
     The bbox is that same control-point box, a conservative bound that
-    always contains the drawn curve. Fill/stroke follow the
-    :class:`~mate.core.drawable.Drawable` defaults: solid black fill, no
-    stroke. ``fill_opacity=0`` makes a stroke-only path.
+    always contains the drawn curve. A path with a :class:`Close` follows
+    the :class:`~mate.core.drawable.Drawable` defaults: solid black fill, no
+    stroke. A path with none is a line: given neither ``fill_color`` nor
+    ``fill_opacity`` it fills nothing, and a ``stroke_width`` of ``None``
+    reads ``line.stroke_width`` from the config.
 
     Parameters
     ----------
@@ -709,6 +711,12 @@ class Curve(Drawable):
         stroke_join: str | None = None,
         stroke_opacity: float | None = None,
     ) -> None:
+        segments = list(segments)
+        if not any(isinstance(segment, Close) for segment in segments):
+            if fill_color is None and fill_opacity is None:
+                fill_opacity = 0.0
+            if stroke_width is None:
+                stroke_width = config.get("line.stroke_width")
         super().__init__(
             pos=None,
             anchor="center",
