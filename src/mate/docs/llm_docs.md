@@ -429,9 +429,10 @@ config:
 
 Raw Typst is allowed inside math (`#box(stroke: 0.5pt, inset: 5pt)[$ ... $]`).
 
-Body text passes through Typst's markup: `---` renders an em dash, `--` an en
-dash, `~` a non-breaking space, and straight quotes turn curly. A trailing
-backslash is a hard line break.
+Body text keeps Typst's typographic shorthands: `---` renders an em dash, `--`
+an en dash, and straight quotes turn curly. Every other character prints as
+itself, `~` included; a non-breaking space is the character U+00A0, typed into
+the text. A trailing backslash is a hard line break.
 
 ### Lists
 
@@ -1028,7 +1029,7 @@ default, each naming the slide as the deck builds:
 | key | what it reports |
 |---|---|
 | `warn.overflow` | a region holding more than it fits |
-| `warn.collisions` | two drawn boxes crossing: a label over a stroke, a label over a label |
+| `warn.collisions` | two drawn boxes crossing: a label over a stroke, a label over a label. The pairs of shapes with no text and no id are counted on one line per slide |
 | `warn.widows` | a paragraph whose last line carries `warn.widow_min_words` words or fewer (2 by default); a paragraph narrower than half the slide (a grid column) is left out |
 
 `mate deck.md --warn` turns on all three for one build, which is how to run them
@@ -1514,13 +1515,27 @@ Nothing changes without a yes.
 
 **The first pass is small:** colors and background. Write `custom_template.py`
 next to the deck, stacked on top of `flow`
-(`templates: [custom_template, flow]`), and read `templates/flow.py` first: its
-`setup()` and `background()` show what each palette name colors. Re-set those
-names in the new template's `setup()`, take the palette from the deck's subject,
+(`templates: [custom_template, flow]`). `flow` paints with these palette names:
+
+| Name | What it colors |
+|---|---|
+| `flow.backdrop` | the cover's fill, the bar down the left edge of every other slide, the section eyebrow above a title |
+| `flow.cover_title` | the cover's title |
+| `flow.cover_accent` | the cover's subtitle and the rule under its title |
+| `flow.cover_author` | the cover's author and date |
+| `flow.streamline` | the wavy lines of the background |
+| `flow.streamline_dot` | the dots on those lines |
+
+Its `setup()` in `templates/flow.py` holds the hex of each and of the grays and
+accents. Re-set those names in the new template's `setup()`, take the palette from the deck's subject,
 and keep the contrast of `flow`. Shift the grays toward the new hue; an accent
 (`red`, `blue`, ...) keeps its hue, and the deck's spans keep reading right.
 The page under the background is white: a tinted page is a full-slide
-`Rectangle` in a `background()` that adds `super().background()` after it. The
+`Rectangle` in a `background()` that adds `super().background()` after it. An
+`add_title()` stacks its pieces (eyebrow, title, subtitle) in the `title`
+region, which places them when the slide ends: a rule or a tag of the title
+goes into that stack, between the pieces, in an `add_title()` that builds them
+all, as the one in `templates/flow.py` does. The
 front matter wins over any template: comment out every line in it that the
 template takes over. Build, render with `--png` and look at the pages, the
 cover first.
