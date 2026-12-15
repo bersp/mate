@@ -89,7 +89,8 @@ def _parse_args() -> argparse.Namespace:
         "--out",
         type=Path,
         metavar="DIR",
-        help="the directory the build writes to, the deck's own by default",
+        help="the directory the build writes to, created when missing; the "
+        "deck's own by default",
     )
     parser.add_argument(
         "--figure",
@@ -114,8 +115,8 @@ def _parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if args.source is None and not (args.info or args.llm_docs):
         parser.error("the deck's Markdown file is required")
-    if args.out is not None and not args.out.is_dir():
-        parser.error(f"--out: no such directory: {args.out}")
+    if args.out is not None and args.out.exists() and not args.out.is_dir():
+        parser.error(f"--out: not a directory: {args.out}")
     return args
 
 
@@ -396,6 +397,7 @@ def main() -> None:
             else:
                 pres.run_directive(item)
         out_dir = args.out if args.out is not None else source_path.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
         if args.png:
             name = f"{source_path.stem}-{{n}}.png"
         elif args.html:
