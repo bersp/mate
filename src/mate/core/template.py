@@ -1041,7 +1041,8 @@ class PresentationTemplateBase:
         Stacks ``title`` and any of ``subtitle``, ``author`` and ``date`` found
         in ``props`` as text in the ``full_with_margins`` region, and places
         ``logos`` with :meth:`_cover_logos` in that region; other properties are
-        ignored. A template overrides this to change the layout.
+        ignored. A list for ``author`` or ``date`` sets one line per item. A
+        template overrides this to change the layout.
         """
         region = self.layout.get("full_with_margins").set_anchor("center-left")
         members = Group()
@@ -1083,15 +1084,16 @@ class PresentationTemplateBase:
             value = props.get(key)
             if value is None:
                 continue
-            line = Text(
-                value,
-                font=config.get(f"{role}.font"),
-                fontsize=config.get(f"{role}.fontsize"),
-                weight=config.get(f"{role}.fontweight"),
-                fill_color=config.get(f"{role}.color"),
-            )
-            region.add(line)
-            members.add(line)
+            for item in [value] if isinstance(value, str) else value:
+                line = Text(
+                    item,
+                    font=config.get(f"{role}.font"),
+                    fontsize=config.get(f"{role}.fontsize"),
+                    weight=config.get(f"{role}.fontweight"),
+                    fill_color=config.get(f"{role}.color"),
+                )
+                region.add(line)
+                members.add(line)
 
         self.current_slide.add(members)
         return members
