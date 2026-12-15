@@ -397,7 +397,7 @@ class Code(Group):
             )
             offset += len(line) + 1
 
-        self._take_children(self.build())
+        self.take_children(self.build())
 
     def build(self) -> list[Element]:
         """Return every element the block draws, positioned in its local frame.
@@ -484,7 +484,7 @@ class Code(Group):
                     pos=(code_x, top_y),
                     anchor="top-left",
                 )
-                text_line._take_children(leaves)
+                text_line.take_children(leaves)
                 members.append(text_line)
         return members
 

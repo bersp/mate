@@ -389,7 +389,7 @@ class Table(Group):
                     cell.set_anchor(_CELL_ANCHOR[align][0])
                     cell.set_text_align(align)
         self._size()
-        self._take_children(self.build())
+        self.take_children(self.build())
 
     def _read_rows(self, rows: list) -> None:
         """Build the cell texts of ``rows`` and sort them into reveal segments.

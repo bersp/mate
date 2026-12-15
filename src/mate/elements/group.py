@@ -94,7 +94,7 @@ class Group(Drawable):
             children = list(children)
             for element in children:
                 _check_parentless(element)
-            self._take_children(children)
+            self.take_children(children)
 
     def _repr_fields(self) -> str:
         return f"children={len(self.children)}"

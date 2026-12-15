@@ -756,7 +756,7 @@ class Element:
         return self.parent
 
     def get_children(self) -> list[Element]:
-        """Return ``children`` list; mutate via ``add``/``_take_children``."""
+        """Return ``children`` list; mutate via ``add``/``take_children``."""
         return self.children
 
     def get_id(self) -> list[IDKey]:
@@ -960,12 +960,20 @@ class Element:
         new._bbox = None
         new.id = []
         new.parent = None
-        new._take_children([c._copy(mapping) for c in self.children])
+        new.take_children([c._copy(mapping) for c in self.children])
         mapping[id(self)] = new
         return new
 
-    def _take_children(self, children: list[Element]) -> None:
-        """Adopt ``children``: assign the list and set each child's parent."""
+    def take_children(self, children: list[Element]) -> None:
+        """Make ``children`` the children of this element.
+
+        The list replaces the element's children whole, and each child takes
+        this element as its ``parent``. It fills an element under
+        construction with nodes built apart from it: a ``Text`` made from no
+        source (``Text(None, ...)``) takes the leaf texts of its line. The
+        bbox cache is left as it is; :meth:`~mate.elements.group.Group.add`
+        appends to a group already measured.
+        """
         self.children = children
         for c in children:
             c.parent = self

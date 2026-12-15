@@ -290,7 +290,7 @@ class Text(Drawable):
                 children = _build_math_fragments(
                     math[1], self.subs, pending, self.reveal_segments
                 )
-                self._take_children(children)
+                self.take_children(children)
             else:
                 segments = _split_pauses(source)
                 paused = len(segments) > 1
@@ -310,7 +310,7 @@ class Text(Drawable):
                 ):
                     self.content = children[0].content
                 else:
-                    self._take_children(children)
+                    self.take_children(children)
                     # Parser-built subs are constructed with the config
                     # defaults; propagate this node's fields so they inherit
                     # explicitly.
@@ -715,7 +715,7 @@ def _build_math_run_node(
     node = Text(placement="inline")
     node.is_math_run = True
     node.math_display = display
-    node._take_children(
+    node.take_children(
         _build_math_fragments(body, node.subs, pending, node.reveal_segments)
     )
     return node
@@ -967,7 +967,7 @@ def _parse_segment(
                 if len(pending) > mark:
                     flush()
                     node = Text(placement="inline")
-                    node._take_children(children)
+                    node.take_children(children)
                     pending.append((node, _EMPHASIS_PROPS[delim]))
                     result.append(node)
                 else:
@@ -989,7 +989,7 @@ def _parse_segment(
                     # `subs` ownership.
                     if inner_subs or len(children) != 1 or children[0].children:
                         sub = Text(placement="inline")
-                        sub._take_children(children)
+                        sub.take_children(children)
                     else:
                         sub = children[0]
                     sub.subs = inner_subs
