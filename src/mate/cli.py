@@ -341,8 +341,18 @@ def main() -> None:
     for item in doc.items:
         if isinstance(item, ParsedSlide):
             pres.new_slide()
-            pres.add_parsed_slide(item)
-            pres.end_slide()
+            try:
+                pres.add_parsed_slide(item)
+                pres.end_slide()
+            except Exception:
+                title = pres.current_slide.title
+                logger.error(
+                    f"Slide {len(pres.slides)}"
+                    + (f" ({title})" if title else "")
+                    + " failed",
+                    extra={"markup": False, "highlighter": None},
+                )
+                raise
         else:
             pres.run_directive(item)
     out_dir = args.out if args.out is not None else source_path.parent

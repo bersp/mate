@@ -3,6 +3,7 @@ from __future__ import annotations
 import inspect
 import runpy
 import sys
+import traceback
 from collections.abc import Callable
 from functools import cache
 from itertools import cycle
@@ -21,6 +22,7 @@ from ..elements.shapes import Circle, Ellipse, Line, Rectangle
 from ..elements.spacing import VSpace
 from ..elements.text import Text
 from ..elements.video import Video
+from ..log import logger
 from ..parser.ir import (
     Block,
     BulletList,
@@ -638,14 +640,29 @@ class PresentationTemplateBase:
 
         The namespace exposes the public ``mate`` API plus ``self`` (this
         presentation) and persists across blocks; definitions and imports from
-        one block are visible to later ones. A syntax error or a runtime
-        exception raises naming the block.
+        one block are visible to later ones. A syntax error raises naming the
+        block, and a runtime exception is logged with the line of the block
+        it comes from before it propagates.
         """
+        name = "<python mate block>"
         try:
-            code = compile(source, "<python mate block>", "exec")
+            code = compile(source, name, "exec")
         except SyntaxError as exc:
             raise ValueError(f"syntax error in a 'python mate' block: {exc}") from None
-        exec(code, self._python_ns())
+        try:
+            exec(code, self._python_ns())
+        except Exception as exc:
+            lines = [
+                frame.lineno
+                for frame in traceback.extract_tb(exc.__traceback__)
+                if frame.filename == name
+            ]
+            logger.error(
+                f"'python mate' block, line {lines[0]}: "
+                f"{source.splitlines()[lines[0] - 1].strip()}",
+                extra={"markup": False, "highlighter": None},
+            )
+            raise
 
     def _python_ns(self) -> dict:
         """Return the shared ``python mate`` namespace, built once."""
