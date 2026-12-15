@@ -60,13 +60,15 @@ from .element import (
 )
 
 
-def _check_placement_options(operation: str, floating: bool, options: dict) -> None:
+def check_placement_options(operation: str, floating: bool, options: dict) -> None:
     """Raise when ``pos`` or ``anchor`` is set on content a region stacks.
 
-    ``operation`` opens the message with the directive's spelling. Only a
-    floating element carries its own placement; a region's
-    :meth:`~mate.composition.layout.Region.arrange` writes the position of
-    everything it stacks.
+    ``operation`` opens the message with the command's spelling (``"add
+    image"``), ``floating`` is the command's own flag and ``options`` its
+    keyword arguments. Only a floating element carries its own placement; a
+    region's :meth:`~mate.composition.layout.Region.arrange` writes the
+    position of everything it stacks. Raises :class:`ValueError` naming the
+    options set.
     """
     if floating:
         return
@@ -211,7 +213,9 @@ class PresentationTemplateBase:
         )
         self._cap_height_cache: dict[tuple, float] = {}
         self.content_indent: float = 0.0
-        self._list_level: int = 0
+        # The nesting level of the list being rendered: 0 outside a list, 1
+        # for the items of a top-level list.
+        self.list_level: int = 0
         self._fragment_region: str | None = None
         self._region_override: Region | None = None
         self._overwrites: list[tuple[Group, list[Element], str, int]] = []
@@ -499,7 +503,7 @@ class PresentationTemplateBase:
         floating = props.pop("floating", False)
         pos = props.pop("pos", None)
         anchor = props.pop("anchor", None)
-        _check_placement_options("fragment", floating, {"pos": pos, "anchor": anchor})
+        check_placement_options("fragment", floating, {"pos": pos, "anchor": anchor})
 
         before = {id(el) for el in self._root_elements()}
         if floating:
@@ -851,18 +855,18 @@ class PresentationTemplateBase:
         )
 
     def add_bullet_list(self, block: BulletList) -> None:
-        """Render a bullet list, one item per :meth:`_add_list_item` call.
+        """Render a bullet list, one item per :meth:`add_list_item` call.
 
         The nesting level rises by one for the list's items and drops back
         after them. A nested sub-list reached through an item's blocks picks
         the next level's bullet.
         """
-        self._list_level += 1
+        self.list_level += 1
         for item in block.items:
-            self._add_list_item(item)
-        self._list_level -= 1
+            self.add_list_item(item)
+        self.list_level -= 1
 
-    def _bullet_for_level(self, level: int) -> str:
+    def bullet_for_level(self, level: int) -> str:
         """Return the bullet symbol for a 1-based nesting ``level``.
 
         Reads ``list.bullet.symbols``; a level past the last entry reuses it.
@@ -870,7 +874,7 @@ class PresentationTemplateBase:
         bullets = config.get("list.bullet.symbols")
         return bullets[min(level, len(bullets)) - 1]
 
-    def _add_list_item(
+    def add_list_item(
         self,
         item: ListItem,
         *,
@@ -883,9 +887,12 @@ class PresentationTemplateBase:
         are dispatched as ordinary content while the ambient content indent is
         raised to the item's text column, so continuation paragraphs, images,
         method calls (``> pause``, ``> add image``) and nested sub-lists all land
-        under the item text and reveal in document order.
+        under the item text and reveal in document order. ``symbol`` is a key
+        of ``bullet_symbols`` or a :class:`~mate.core.drawable.Drawable`,
+        the bullet of the current :attr:`list_level` when omitted; ``spacing``
+        is the gap between symbol and text, ``list.bullet.gap`` when omitted.
         """
-        symbol = self._bullet_for_level(self._list_level) if symbol is None else symbol
+        symbol = self.bullet_for_level(self.list_level) if symbol is None else symbol
         spacing = config.get("list.bullet.gap") if spacing is None else spacing
 
         first, *rest = item.blocks
@@ -893,7 +900,7 @@ class PresentationTemplateBase:
             inlines_to_markdown(first.inlines), symbol=symbol, spacing=spacing
         )
 
-        _, bullet_width = self._make_bullet(symbol, config.get("text.color"))
+        _, bullet_width = self.make_bullet(symbol, config.get("text.color"))
         outer_indent = self.content_indent
         self.content_indent = outer_indent + bullet_width + spacing
         for block in rest:
@@ -925,13 +932,13 @@ class PresentationTemplateBase:
         """
         target_region = self.resolve_region(region)
         if symbol is None:
-            symbol = self._bullet_for_level(self._list_level or 1)
+            symbol = self.bullet_for_level(self.list_level or 1)
         spacing = config.get("list.bullet.gap") if spacing is None else spacing
         color = config.get("text.color") if color is None else color
 
         indent = self.content_indent
         cap_height = self._cap_height()
-        bullet, bullet_width = self._make_bullet(symbol, color)
+        bullet, bullet_width = self.make_bullet(symbol, color)
 
         text_x = bullet_width + spacing
         text_kwargs.setdefault("max_width", target_region.width - indent - text_x)
@@ -948,8 +955,15 @@ class PresentationTemplateBase:
         target_region.add(item)
         return item
 
-    def _make_bullet(self, symbol: str | Drawable, color: str) -> tuple[Drawable, float]:
-        """Return a filled bullet sized to the body cap height and its width."""
+    def make_bullet(self, symbol: str | Drawable, color: str) -> tuple[Drawable, float]:
+        """Return the bullet of a list item and its width in cm.
+
+        ``symbol`` is a key of ``bullet_symbols`` or a
+        :class:`~mate.core.drawable.Drawable`, filled in ``color``. Its
+        longest dimension is the cap height of the body font times
+        ``list.bullet.scale``; a :class:`Text` symbol keeps its own size.
+        The bullet is returned unplaced.
+        """
         size = self._cap_height() * config.get("list.bullet.scale")
         bullet = self._make_bullet_symbol(symbol, size, color)
         return bullet, bullet.get_width()
@@ -1011,16 +1025,16 @@ class PresentationTemplateBase:
         return shape
 
     def add_ordered_list(self, block: OrderedList) -> None:
-        """Render a numbered list, one item per :meth:`_add_list_item` call.
+        """Render a numbered list, one item per :meth:`add_list_item` call.
 
         An item's marker is its number and a period, set in the body font and
         counted from the list's start number. The nesting level rises for the
         items and drops back after them, as for a bullet list.
         """
-        self._list_level += 1
+        self.list_level += 1
         for number, item in enumerate(block.items, start=block.start):
-            self._add_list_item(item, symbol=Text(f"{number}."))
-        self._list_level -= 1
+            self.add_list_item(item, symbol=Text(f"{number}."))
+        self.list_level -= 1
 
     def add_title(self) -> Group:
         """Build the current slide's title."""
@@ -1305,7 +1319,7 @@ class PresentationTemplateBase:
         keeps the ``pos``/``anchor`` passed in ``text_kwargs``. Setting either of
         those without it raises :class:`ValueError`.
         """
-        _check_placement_options("add text", floating, text_kwargs)
+        check_placement_options("add text", floating, text_kwargs)
         target_region = self.resolve_region(region)
         indent = self.content_indent
         text_kwargs.setdefault("max_width", target_region.width - indent)
@@ -1422,9 +1436,9 @@ class PresentationTemplateBase:
         keeps the ``pos``/``anchor`` passed in ``image_kwargs``. Setting either of
         those without it raises :class:`ValueError`.
         """
-        _check_placement_options("add image", floating, image_kwargs)
+        check_placement_options("add image", floating, image_kwargs)
         target_region = self.resolve_region(region)
-        width_cm, height_cm = self._resolve_picture_extents(
+        width_cm, height_cm = self.resolve_picture_extents(
             width,
             height,
             target_region,
@@ -1465,9 +1479,9 @@ class PresentationTemplateBase:
         it and it keeps the ``pos``/``anchor`` passed in ``video_kwargs``.
         Setting either of those without it raises :class:`ValueError`.
         """
-        _check_placement_options("add video", floating, video_kwargs)
+        check_placement_options("add video", floating, video_kwargs)
         target_region = self.resolve_region(region)
-        width_cm, height_cm = self._resolve_picture_extents(
+        width_cm, height_cm = self.resolve_picture_extents(
             width,
             height,
             target_region,
@@ -1511,7 +1525,7 @@ class PresentationTemplateBase:
         it keeps the coordinates authored in the file. Setting ``pos`` or
         ``anchor`` without it raises :class:`ValueError`.
         """
-        _check_placement_options(
+        check_placement_options(
             "add mate figure", floating, {"pos": pos, "anchor": anchor}
         )
         target_region = self.resolve_region(region)
@@ -1948,7 +1962,7 @@ class PresentationTemplateBase:
             (image_top - cy * full_h) - (clone_y + clone_h / 2),
         )
 
-    def _resolve_picture_extents(
+    def resolve_picture_extents(
         self,
         width: float | str | None,
         height: float | str | None,
@@ -1966,8 +1980,8 @@ class PresentationTemplateBase:
         and is called only then.
         """
         available_width = target_region.width - self.content_indent
-        width_cm = self._resolve_picture_extent(width, available_width)
-        height_cm = self._resolve_picture_extent(height, target_region.height)
+        width_cm = self.resolve_picture_extent(width, available_width)
+        height_cm = self.resolve_picture_extent(height, target_region.height)
         if width_cm is None and height_cm is None:
             natural = natural_picture()
             picture_aspect = natural.get_width() / natural.get_height()
@@ -1979,7 +1993,7 @@ class PresentationTemplateBase:
         return width_cm, height_cm
 
     @staticmethod
-    def _resolve_picture_extent(
+    def resolve_picture_extent(
         value: float | str | None, region_extent: float
     ) -> float | None:
         """Resolve a picture dimension to cm.

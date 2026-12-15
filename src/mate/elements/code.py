@@ -368,7 +368,7 @@ class Code(Group):
             for position in range(interval.start, interval.end):
                 contribs[position].append(interval)
 
-        self.char_width, self.cap_height = _mono_metrics(self.font, self.fontsize)
+        self.char_width, self.cap_height = mono_metrics(self.font, self.fontsize)
         self.line_step = self.line_height * self.fontsize * _PT_TO_CM
 
         text_lines = plain.split("\n")
@@ -543,8 +543,9 @@ class Code(Group):
 _MONO_METRICS_CACHE: dict[tuple[str, float], tuple[float, float]] = {}
 
 
-def _mono_metrics(font: str, fontsize: float) -> tuple[float, float]:
-    """Return ``(advance width, cap height)`` in cm of a digit in ``font``.
+def mono_metrics(font: str, fontsize: float) -> tuple[float, float]:
+    """Return ``(advance width, cap height)`` in cm of a digit in ``font``
+    at ``fontsize`` points.
 
     In a monospace font every glyph shares the digit's advance width, so one
     cached probe measurement sizes gutters and line widths for the whole
