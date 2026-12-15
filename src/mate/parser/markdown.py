@@ -162,10 +162,11 @@ def _apply_directive_props(directive: Directive, node: SyntaxTreeNode) -> None:
 
     Each non-blank line is ``key: value``; the value is read as a Python literal
     (``True``, ``42``, ``(1, 0)``, a quoted string, ...) when it parses as one,
-    otherwise kept as the raw string. The result is stored in
-    :attr:`Directive.props` under ``key``. Keys are not validated here — the
-    consuming template decides which are meaningful. A malformed line or an
-    empty value raises :class:`ValueError`.
+    as a list when it is one written without quotes (``[Ana Perez, Bo Li]``,
+    see :func:`_unquoted_list`), otherwise kept as the raw string. The result
+    is stored in :attr:`Directive.props` under ``key``. Keys are not validated
+    here: the consuming template decides which are meaningful. A malformed
+    line, an empty value or an empty list item raises :class:`ValueError`.
     """
     for line in _blockquote_lines(node, "'key: value' directive property"):
         key, sep, value = line.partition(":")
@@ -178,7 +179,64 @@ def _apply_directive_props(directive: Directive, node: SyntaxTreeNode) -> None:
         try:
             directive.props[key] = ast.literal_eval(value)
         except (ValueError, SyntaxError):
-            directive.props[key] = value
+            items = _unquoted_list(value)
+            if items is None:
+                directive.props[key] = value
+            elif "" in items:
+                raise ValueError(
+                    f"directive property {key!r} has an empty item in its "
+                    f"list: {value!r}"
+                ) from None
+            else:
+                directive.props[key] = [_literal_or_text(item) for item in items]
+
+
+def _literal_or_text(text: str) -> object:
+    """Return ``text`` read as a Python literal, or ``text`` itself when it
+    is none."""
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return text
+
+
+def _unquoted_list(value: str) -> list[str] | None:
+    """Return the items of ``value`` when it is a bracketed list, else ``None``.
+
+    A list opens with a ``[`` that the ``]`` ending the value closes
+    (``[draft] notes`` and ``[a] and [b]`` are text). Its items are cut at
+    each comma and stripped; a comma inside a nested ``[...]`` or inside an
+    item written whole in quotes (``["Perez, Ana", Bo Li]``) belongs to the
+    item. A comma before the closing bracket adds no item.
+    """
+    if not (value.startswith("[") and value.endswith("]")):
+        return None
+    items: list[str] = []
+    start = 1
+    depth = 0
+    quote = None
+    for index in range(1, len(value) - 1):
+        char = value[index]
+        if quote is not None:
+            if char == quote and value[index - 1] != "\\":
+                quote = None
+        elif char in "\"'" and not value[start:index].strip():
+            quote = char
+        elif char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif char == "," and depth == 0:
+            items.append(value[start:index].strip())
+            start = index + 1
+    if depth or quote is not None:
+        return None
+    last = value[start:-1].strip()
+    if last:
+        items.append(last)
+    return items
 
 
 def _split_frontmatter(source: str) -> tuple[FrontMatter, str]:
