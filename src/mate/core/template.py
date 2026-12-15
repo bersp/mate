@@ -466,7 +466,7 @@ class PresentationTemplateBase:
         if parsed.subtitle is not None:
             slide.subtitle = inlines_to_markdown(parsed.subtitle)
         if parsed.title is not None or parsed.subtitle is not None:
-            self.add_title()
+            slide.title_group = self.add_title()
 
         for block in parsed.blocks:
             self.dispatch_block(block)
@@ -1132,6 +1132,47 @@ class PresentationTemplateBase:
 
         slide.add(members)
         return members
+
+    def check_first_line(self, operation: str) -> None:
+        """Raise when the current slide holds anything besides its title.
+
+        ``operation`` opens the message with the command's spelling
+        (``"tone"``). A command that changes what content is built from (the
+        geometry of a region, a color a text takes when it is added) is the
+        first line of its slide and calls this before the change. The title
+        is the slide's ``title_group``. Raises :class:`ValueError`.
+        """
+        slide = self.current_slide
+        if any(root is not slide.title_group for step in slide.steps for root in step):
+            raise ValueError(
+                f"'> {operation}' goes on the first line of the slide, before "
+                "its content"
+            )
+
+    def rebuild_title(self) -> Group:
+        """Build the current slide's title again and return its group.
+
+        For a command on the slide's first line that changes what the title
+        is built from: the width of its region, a color, a font size. The
+        slide holds its title alone (see :meth:`check_first_line`): the
+        slide's ``title_group`` leaves the slide, the ``title`` region is
+        emptied, the group's members leave any other region that stacks them,
+        the reveal steps the title's ``||`` markers opened close, and
+        :meth:`add_title` runs on the state the command set.
+        """
+        slide = self.current_slide
+        for name, region in self.layout.regions.items():
+            if name == "title":
+                region.remove_all()
+                continue
+            for member in slide.title_group.children:
+                if member in region.elements:
+                    region.remove(member)
+        slide.steps = [[]]
+        slide.reveals = []
+        slide.title_text = None
+        slide.title_group = self.add_title()
+        return slide.title_group
 
     def _fit_title(self) -> None:
         """Shrink the slide's title when the stack of the ``title`` region

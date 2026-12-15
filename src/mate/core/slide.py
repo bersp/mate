@@ -8,6 +8,7 @@ from .animation import AnimationSamples, PageAnimation
 from .element import Element
 
 if TYPE_CHECKING:
+    from ..elements.group import Group
     from ..elements.text import Text
 
 
@@ -37,6 +38,9 @@ class Slide:
         The ``Text`` the title is set in, the one ``title.fit`` shrinks.
         ``None`` leaves that to the first ``Text`` the ``title`` region
         stacks.
+    title_group : Group | None
+        The group :meth:`Presentation.add_title` returned for the title of a
+        slide built from a deck; ``None`` on any other slide.
     is_cover : bool
         ``True`` for a generated cover page.
     counted : bool
@@ -68,6 +72,7 @@ class Slide:
         self.title: str | None = title
         self.subtitle: str | None = subtitle
         self.title_text: Text | None = None
+        self.title_group: Group | None = None
         self.is_cover: bool = is_cover
         self.counted: bool = (not is_cover) if counted is None else counted
         self.number: int | None = None
