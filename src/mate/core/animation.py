@@ -165,9 +165,9 @@ def _interpolate_field(el: Element, name: str, value: object, t: float) -> None:
 def _interpolate_prop(el: Element, name: str, value: object, t: float) -> None:
     """Apply the property ``name=value`` to ``el`` at progress ``t``.
 
-    ``shift`` and ``rotate`` apply ``t`` times their value, ``scale`` the
-    factor ``t`` of the way from 1, and ``move_to`` the point ``t`` of the way
-    from the element's anchor point. ``color`` is ``fill_color`` and
+    ``shift`` and ``rotate`` apply ``t`` times their value, ``scale`` sets
+    the factor ``t`` of the way from the element's own, and ``move_to`` the
+    point ``t`` of the way from the element's anchor point. ``color`` is ``fill_color`` and
     ``stroke_color`` together. Any other property interpolates between the
     value of the field of that name and ``value``.
     """
@@ -179,7 +179,7 @@ def _interpolate_prop(el: Element, name: str, value: object, t: float) -> None:
             el.rotate(value * t)
     elif name == "scale":
         if t:
-            el.scale(1 + (value - 1) * t)
+            el.set_scale(el.scale_factor + (value - el.scale_factor) * t)
     elif name == "move_to":
         start = el._current_anchor_point()
         el.move_to(start + (Vec(value) - start) * t)
