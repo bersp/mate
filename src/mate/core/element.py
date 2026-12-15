@@ -279,6 +279,9 @@ class Element:
         :class:`~mate.core.presentation.Slide`) keep ``parent = None``.
     hidden : bool
         If ``True`` the element takes space but is not drawn.
+    opacity : float or None
+        Opacity of everything the element draws, in ``[0, 1]``; ``None``
+        draws at ``1``. It multiplies ``fill_opacity`` and ``stroke_opacity``.
     z_order : float or None
         Own draw order, or ``None`` when it is inherited. See the ``z_order``
         parameter; :meth:`get_effective_z_order` resolves the chain.
@@ -344,6 +347,9 @@ class Element:
         self.placement: Placement = placement
         self.parent: Element | None = None
         self.hidden: bool = False
+        # Opacity of everything the element draws, in [0, 1]; `None` draws
+        # at 1. It multiplies the fill and stroke opacities.
+        self.opacity: float | None = None
         # Draw order among placed elements; the renderer emits a higher `z_order`
         # later, over a lower one. Ties keep the order the elements were
         # added in. `None` takes the nearest ancestor's value.
@@ -777,6 +783,21 @@ class Element:
         :class:`Element` field (not gated by :class:`Drawable`).
         """
         self._set_field("hidden", hidden, propagate)
+        return self
+
+    def get_opacity(self) -> float | None:
+        """Return ``opacity``; ``None`` draws at ``1``."""
+        return self.opacity
+
+    def set_opacity(self, opacity: float | None, propagate: bool = True) -> Element:
+        """Set ``opacity``; ``propagate`` (default) rewrites every descendant.
+
+        The opacity applies to everything the element draws, fill and stroke
+        alike, on top of ``fill_opacity`` and ``stroke_opacity``. A picture
+        is drawn at ``0`` or ``1`` outside the frames of an animation.
+        Visual-only: does not invalidate the bbox cache.
+        """
+        self._set_field("opacity", opacity, propagate)
         return self
 
     def get_z_order(self) -> float | None:

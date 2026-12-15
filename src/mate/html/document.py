@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import html
+import json
 import mimetypes
 import os
 from pathlib import Path
@@ -11,6 +12,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import quote
 
 if TYPE_CHECKING:
+    from ..backends.typst.svg import SvgAnimation
     from ..elements.video import VideoSource
 
 _ASSETS_DIR = Path(__file__).resolve().parent
@@ -27,6 +29,7 @@ def write_html(
     page_slides: list[int],
     definitions: str,
     videos: list[VideoSource],
+    animations: list[SvgAnimation],
 ) -> None:
     """Write the deck as one self-contained HTML file at ``path``.
 
@@ -34,7 +37,8 @@ def write_html(
     ``<video>`` per entry of ``videos``. The viewer shows one page at a time,
     scaled to the window at the aspect ratio of ``canvas``, and plays each
     video in the slots of the page shown; a video shown on the page before,
-    of the same slide, keeps playing. The bytes of each embedded video file
+    of the same slide, keeps playing. A page with an entry in ``animations``
+    plays it when shown after the page before it. The bytes of each embedded video file
     are stored once in the file, as a base64 ``data:`` URL in an attribute
     of an element after the viewer, shared by every ``<video>`` of the file;
     a referenced video is a path relative to the directory of ``path``.
@@ -58,6 +62,9 @@ def write_html(
         The ``<defs>`` children every page references.
     videos : list of VideoSource
         The source of each video, entry ``K`` the one its slots name.
+    animations : list of SvgAnimation
+        The animation of each page that plays one; a group labelled
+        ``mate-animation-K`` is the one piece ``K`` moves and redraws.
     """
     media_types = {source.path: _video_media_type(source.path) for source in videos}
     # Index of the payload element of each embedded video file.
@@ -88,7 +95,8 @@ def write_html(
         for index, source in enumerate(videos):
             write(_video_tag(index, source, path, payloads.get(source.path)) + "\n")
         write(
-            "</div>\n<script>\n"
+            '</div>\n<script type="application/json" id="mate-animations">'
+            f"{_animations_json(animations)}</script>\n<script>\n"
             f"{(_ASSETS_DIR / 'viewer.js').read_text(encoding='utf-8')}"
             "</script>\n"
         )
@@ -102,6 +110,28 @@ def write_html(
                     file.write(base64.b64encode(chunk))
             write('"></div>\n')
         write("</body>\n</html>\n")
+
+
+def _animations_json(animations: list[SvgAnimation]) -> str:
+    """Return ``animations`` as the JSON the viewer reads, safe inside a ``<script>``.
+
+    One object per animation: its ``page`` index, its ``duration`` in
+    milliseconds and its ``pieces``, each with the ``label`` of its group, a
+    ``[dx, dy, opacity, content]`` row per sample in ``frames``, and the
+    markups those rows index in ``contents``.
+    """
+    data = [
+        {
+            "page": animation.page,
+            "duration": round(animation.duration * 1000),
+            "pieces": [
+                {"label": piece.label, "frames": piece.frames, "contents": piece.contents}
+                for piece in animation.pieces
+            ],
+        }
+        for animation in animations
+    ]
+    return json.dumps(data, separators=(",", ":")).replace("</", "<\\/")
 
 
 def _video_media_type(path: str) -> str:

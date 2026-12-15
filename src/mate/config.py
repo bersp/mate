@@ -66,6 +66,11 @@ _MISSING = object()
 # player controls. ``video.embed`` stores the video inside the HTML file when
 # on and references it by a path relative to the HTML file when off.
 # ``video.align`` is the default ``align`` of an ``add video``.
+#
+# ``animation.*`` sets how an ``animate`` plays: ``animation.duration`` is the
+# seconds it lasts and ``animation.easing`` its easing curve when the call
+# names neither, and ``animation.fps`` is the number of states sampled per
+# second.
 _DEFAULTS: dict[str, object] = {
     "slide.width": 16.0,
     "slide.height": 9.0,
@@ -93,6 +98,9 @@ _DEFAULTS: dict[str, object] = {
     "video.controls": True,
     "video.embed": True,
     "video.align": "center",
+    "animation.duration": 0.6,
+    "animation.easing": "ease-in-out",
+    "animation.fps": 60,
     "typst.preamble": "",
     "text.font": "libertinus serif",
     "text.fontweight": "regular",

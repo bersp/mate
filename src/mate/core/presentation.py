@@ -120,8 +120,9 @@ class Presentation(PresentationTemplateBase):
         the number that stands once the slide's own commands have run. The
         regions are arranged once over the slide's full content, so every
         position is baked before any page is rendered; each reveal step is then
-        rendered as a :class:`Snapshot` of its cumulative root elements. The
-        cleared regions are reused by the next slide.
+        rendered as a :class:`Snapshot` of its cumulative root elements, with
+        the animation the step plays. The cleared regions are reused by the
+        next slide.
         """
         slide = self.current_slide
         number = self.slides.index(slide) + 1
@@ -142,10 +143,15 @@ class Presentation(PresentationTemplateBase):
         if config.get("warn.collisions"):
             self._warn_collisions(number)
         canvas = (self.width, self.height)
+        states = list(slide.reveal_states())
+        animations = self._renderer.render_animations(slide.animations, states, canvas)
         slide.snapshots = [
-            Snapshot(placements)
-            for placements in self._renderer.render_snapshots(slide.reveal_states(), canvas)
+            Snapshot(placements, animations.get(step))
+            for step, placements in enumerate(
+                self._renderer.render_snapshots(states, canvas)
+            )
         ]
+        slide.animations = []
         self.layout.remove_all_elements()
         suffix = f" ([u]{slide.title}[/u])" if slide.title else ""
         logger.info(
@@ -197,8 +203,8 @@ class Presentation(PresentationTemplateBase):
         ``path`` defaults to ``<name>.pdf`` in the working directory; its
         suffix picks the output format: ``.pdf``, ``.png``, ``.svg`` or
         ``.html``, in lowercase. A ``.html`` path writes one self-contained
-        file that shows a page at a time and plays the videos (see
-        :func:`mate.html.write_html`). ``ppi`` is the resolution of a ``.png``
+        file that shows a page at a time and plays the videos and the
+        animations (see :func:`mate.html.write_html`). ``ppi`` is the resolution of a ``.png``
         in pixels per inch and is unused by the other formats. Raises on any
         other suffix, if any slide is still open (call
         :meth:`Presentation.end_slide` first) or, when ``total_slides`` was
@@ -223,12 +229,15 @@ class Presentation(PresentationTemplateBase):
             rf"[yellow b]Compiling[/yellow b] [magenta]{path}[/magenta]",
             extra={"markup": True, "highlighter": None},
         )
-        pages = [snap.placements for s in self.slides for snap in s.snapshots]
+        snapshots = [snap for s in self.slides for snap in s.snapshots]
+        pages = [snap.placements for snap in snapshots]
         canvas = (self.width, self.height)
         if path.suffix == ".html":
             from ..html import write_html
 
-            deck = self._renderer.compile_svg_deck(pages, canvas)
+            deck = self._renderer.compile_svg_deck(
+                pages, canvas, [snap.animation for snap in snapshots]
+            )
             write_html(
                 path,
                 Path(self.name).name,
@@ -237,6 +246,7 @@ class Presentation(PresentationTemplateBase):
                 [n for n, s in enumerate(self.slides) for _ in s.snapshots],
                 deck.definitions,
                 deck.videos,
+                deck.animations,
             )
         else:
             self._renderer.compile_document(pages, canvas, path, ppi)

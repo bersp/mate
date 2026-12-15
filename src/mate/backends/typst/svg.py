@@ -1,4 +1,5 @@
-"""Typst's SVG pages made ready for one web page: video slots and shared definitions."""
+"""Typst's SVG pages made ready for one web page: video slots, shared
+definitions and the frames of the animations."""
 
 from __future__ import annotations
 
@@ -8,6 +9,7 @@ from typing import TYPE_CHECKING, NamedTuple, NoReturn
 import typst
 
 if TYPE_CHECKING:
+    from ...core.animation import AnimatedPiece, PageAnimation
     from ...elements.video import VideoSource
 
 # The group Typst writes for a box labelled `<mate-video-K>`; it carries the
@@ -23,6 +25,13 @@ _PREVIEW_IMAGE = re.compile(
     r'<image( transform="[^"]*")? xlink:href="data:[^"]*" '
     r'width="([^"]*)" height="([^"]*)" preserveAspectRatio="none"/>'
 )
+# The group Typst writes for a placed block labelled `<mate-animation-K>`:
+# its transform is the translation that places the block on the page.
+_ANIMATION_LABEL = 'data-typst-label="mate-animation-{label}"'
+_ANIMATION_GROUP = re.compile(
+    r'<g class="typst-group"(?: transform="matrix\(1 0 0 1 ([^ ]+) ([^)]+)\)")? '
+    r'data-typst-label="mate-animation-\d+">'
+)
 # A container of definitions; Typst closes every page with a few, one per
 # kind (glyph symbols, clip paths, gradients, tilings, ...), each child
 # keyed by an id hashed from its content.
@@ -35,8 +44,31 @@ _EMBEDDED_IMAGE = re.compile(
 )
 
 
+class SvgAnimatedPiece(NamedTuple):
+    """One labelled group of a page over the samples of its animation.
+
+    ``frames`` holds, per sample, ``(dx, dy, opacity, content)``: the
+    translation added to the group's own, in SVG user units, the group's
+    opacity, and the index in ``contents`` of the markup the group holds, or
+    ``-1`` for the markup the page gives it.
+    """
+
+    label: int
+    frames: list[tuple[float, float, float, int]]
+    contents: list[str]
+
+
+class SvgAnimation(NamedTuple):
+    """The animation page ``page`` plays, ``duration`` seconds long."""
+
+    page: int
+    duration: float
+    pieces: list[SvgAnimatedPiece]
+
+
 class SvgDeck(NamedTuple):
-    """The SVG pages of a deck, the definitions they share, and their videos.
+    """The SVG pages of a deck, the definitions they share, their videos and
+    their animations.
 
     Each page is an ``<svg>`` element whose references to glyphs,
     clip paths, gradients, tilings and embedded images resolve to
@@ -44,17 +76,27 @@ class SvgDeck(NamedTuple):
     A drawn video is followed by an empty ``<foreignObject>`` covering its
     preview exactly, a slot whose ``data-mate-video`` attribute is the index
     of the video's source in ``videos``. ``videos`` holds the source of
-    every video with a slot, each once.
+    every video with a slot, each once. An animated node is a group labelled
+    ``mate-animation-K``, which the piece of that label in ``animations``
+    moves and redraws.
     """
 
     pages: list[str]
     definitions: str
     videos: list[VideoSource]
+    animations: list[SvgAnimation]
 
 
-def svg_deck(pages: list[str], video_sources: list[VideoSource]) -> SvgDeck:
+def svg_deck(
+    pages: list[str],
+    video_sources: list[VideoSource],
+    animations: list[PageAnimation | None],
+) -> SvgDeck:
     """Return the :class:`SvgDeck` of the SVG ``pages`` Typst wrote for a deck.
 
+    ``animations`` holds the animation of each page of the deck, or ``None``;
+    the pages after those are the frames of the animations, in order, and
+    are read into the deck's ``animations`` and left out of its pages.
     ``video_sources`` is the source of each ``<mate-video-K>`` label, entry
     ``K`` the one label ``K`` marks. The videos with a slot are numbered in
     the order of their first slot; a labelled video with no slot (hidden on
@@ -77,11 +119,27 @@ def svg_deck(pages: list[str], video_sources: list[VideoSource]) -> SvgDeck:
         return f'<use xlink:href="#{key}"{before}{middle}{after}/>'
 
     deck_pages: list[str] = []
-    for page in pages:
-        if _VIDEO_LABEL in page:
+    for number, page in enumerate(pages):
+        if number < len(animations) and _VIDEO_LABEL in page:
             page = _with_video_slots(page, slot_indices)
         page = _EMBEDDED_IMAGE.sub(use_of_image, page)
         deck_pages.append(_without_definitions(page, definitions))
+    frame_pages = deck_pages[len(animations) :]
+    deck_pages = deck_pages[: len(animations)]
+    svg_animations: list[SvgAnimation] = []
+    first_frame = 0
+    for number, animation in enumerate(animations):
+        if animation is None:
+            continue
+        frames = frame_pages[first_frame : first_frame + len(animation.frame_lines)]
+        first_frame += len(animation.frame_lines)
+        svg_animations.append(
+            SvgAnimation(
+                number,
+                animation.duration,
+                [_svg_animated_piece(piece, frames) for piece in animation.pieces],
+            )
+        )
     image_symbols = "".join(
         f'<symbol id="{key}" overflow="visible"><image width="100%" height="100%" '
         f'preserveAspectRatio="none" xlink:href="{payload}"/></symbol>'
@@ -91,7 +149,62 @@ def svg_deck(pages: list[str], video_sources: list[VideoSource]) -> SvgDeck:
         deck_pages,
         "".join(definitions.values()) + image_symbols,
         [video_sources[label] for label in slot_indices],
+        svg_animations,
     )
+
+
+def _svg_animated_piece(piece: AnimatedPiece, frames: list[str]) -> SvgAnimatedPiece:
+    """Return ``piece`` read against the SVG ``frames`` of its animation.
+
+    A piece with offsets of its own keeps them; any other takes, per sample,
+    the translation of its group in that sample's frame less the one in the
+    last sample's frame, which draws the piece where its page does. A sample
+    whose frame draws no group holds empty markup at no offset. Every
+    distinct markup is stored once.
+    """
+    contents: dict[str, int] = {}
+    # Frame index -> the (x, y, markup) of the piece's group in it, or None.
+    groups: dict[int, tuple[float, float, str] | None] = {}
+    if piece.frames is not None:
+        for index in set(piece.frames) - {None}:
+            groups[index] = _animation_group(frames[index], piece.label)
+    last = None if piece.frames is None else groups[piece.frames[-1]]
+    rows: list[tuple[float, float, float, int]] = []
+    for sample, opacity in enumerate(piece.opacities):
+        group = None
+        content = -1
+        if piece.frames is not None:
+            index = piece.frames[sample]
+            group = None if index is None else groups[index]
+            markup = "" if group is None else group[2]
+            content = contents.setdefault(markup, len(contents))
+        if piece.offsets is not None:
+            dx, dy = piece.offsets[sample]
+        elif group is None or last is None:
+            dx = dy = 0.0
+        else:
+            dx, dy = group[0] - last[0], group[1] - last[1]
+        rows.append((round(dx, 3), round(dy, 3), round(opacity, 3), content))
+    return SvgAnimatedPiece(piece.label, rows, list(contents))
+
+
+def _animation_group(page: str, label: int) -> tuple[float, float, str] | None:
+    """Return the translation and inner markup of the group labelled
+    ``mate-animation-<label>`` in ``page``, or ``None`` when the page draws
+    none. Raises :class:`RuntimeError` on a group not in the form Typst
+    writes it."""
+    position = page.find(_ANIMATION_LABEL.format(label=label))
+    if position == -1:
+        return None
+    tag_start = page.rfind("<", 0, position)
+    group = _ANIMATION_GROUP.match(page, tag_start)
+    if group is None:
+        _raise_unreadable(page[tag_start : page.find(">", position) + 1])
+    end = _group_end(page, group.end())
+    if end is None:
+        _raise_unreadable(group.group(0))
+    x, y = group.groups()
+    return float(x or 0), float(y or 0), page[group.end() : end]
 
 
 def _without_definitions(page: str, definitions: dict[str, str]) -> str:

@@ -1,5 +1,7 @@
-// Deck viewer: shows one page at a time and plays each video in the slots of
-// the page shown. The page number (1-based) is the URL hash.
+// Deck viewer: shows one page at a time, plays each video in the slots of
+// the page shown and the animation of a page shown after the page before it,
+// which the first page is when the deck opens on it.
+// The page number (1-based) is the URL hash.
 "use strict";
 (() => {
   const pages = [...document.querySelectorAll(".mate-page")];
@@ -24,6 +26,72 @@
   // payload element.
   const fileUrls = new Map();
   let current = -1;
+
+  // The animation of each page that plays one, by page index.
+  const animations = new Map(
+    JSON.parse(document.getElementById("mate-animations").textContent)
+      .map((animation) => [animation.page, animation]),
+  );
+  // The animation playing: its pending frame request and what puts its
+  // groups back as the page draws them.
+  let playing = null;
+
+  function stopAnimation() {
+    if (playing === null) return;
+    cancelAnimationFrame(playing.request);
+    playing.restore();
+    playing = null;
+  }
+
+  // Play the animation of a page: each piece's group takes, per sample, an
+  // offset on top of its own transform, an opacity and its markup. The first
+  // sample is drawn at once and the page's own drawing comes back at the end.
+  function playAnimation(page) {
+    const animation = animations.get(page);
+    const pieces = [];
+    for (const piece of animation.pieces) {
+      const group = pages[page].querySelector(`[data-typst-label="mate-animation-${piece.label}"]`);
+      if (group === null) continue;
+      pieces.push({
+        piece, group, shown: -1,
+        transform: group.getAttribute("transform") || "",
+        content: group.innerHTML,
+      });
+    }
+    const draw = (sample) => {
+      for (const state of pieces) {
+        const [dx, dy, opacity, content] = state.piece.frames[sample];
+        state.group.setAttribute("transform", `${state.transform} translate(${dx} ${dy})`);
+        state.group.style.opacity = opacity;
+        if (content !== state.shown) {
+          state.group.innerHTML = content < 0 ? state.content : state.piece.contents[content];
+          state.shown = content;
+        }
+      }
+    };
+    const restore = () => {
+      for (const state of pieces) {
+        if (state.transform) state.group.setAttribute("transform", state.transform);
+        else state.group.removeAttribute("transform");
+        state.group.style.opacity = "";
+        if (state.shown !== -1) state.group.innerHTML = state.content;
+      }
+    };
+    const last = animation.pieces[0].frames.length - 1;
+    const began = performance.now();
+    const step = (now) => {
+      // A display frame's time can precede the call that started the animation.
+      const elapsed = Math.max(now - began, 0);
+      if (elapsed >= animation.duration) {
+        stopAnimation();
+        return;
+      }
+      draw(Math.floor((elapsed / animation.duration) * last));
+      playing.request = requestAnimationFrame(step);
+    };
+    draw(0);
+    playing = { restore, request: requestAnimationFrame(step) };
+  }
 
   function start(player) {
     // Rejected when the browser blocks playback with sound before a user gesture.
@@ -83,6 +151,8 @@
     // Players shown on the page before, of the same slide, keep playing.
     const sameSlide = current !== -1 && pages[current].dataset.slide === pages[page].dataset.slide;
     const previousSlots = sameSlide ? pageSlots[current] : new Map();
+    const isNext = page === current + 1;
+    stopAnimation();
     pages[page].hidden = false;
     players.forEach((list, index) => {
       const slots = pageSlots[page].get(index) || [];
@@ -109,6 +179,7 @@
       });
       list.length = Math.max(Math.min(list.length, slots.length), 1);
     });
+    if (isNext && animations.has(page)) playAnimation(page);
     if (current !== -1 && current !== page) pages[current].hidden = true;
     current = page;
     history.replaceState(null, "", `#${page + 1}`);

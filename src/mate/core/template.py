@@ -36,6 +36,13 @@ from ..parser.ir import (
     PythonBlock,
 )
 from ..parser.serialize import inlines_to_markdown
+from .animation import (
+    AnimationSamples,
+    AnimationTiming,
+    Update,
+    interpolate_props,
+    resolve_easing,
+)
 from .authoring import author_globals, eval_call, eval_props
 from .figure import Figure
 from .registry import IDKey, id_registry
@@ -173,7 +180,11 @@ class PresentationTemplateBase:
         self._overwrites: list[tuple[Group, list[Element], str, int]] = []
         self._alternates: list[tuple[VSpace, list[list[Element]], float]] = []
         self._alternate_slots: list[tuple[str, Region, list[Element]]] = []
-        self._modifies: list[tuple[list[Element], dict, int]] = []
+        # Each deferred edit: its targets, its update, its reveal step, its
+        # timing when it animates, and the call as an error message names it.
+        self._modifies: list[
+            tuple[list[Element], Update, int, AnimationTiming | None, str]
+        ] = []
         self._python_namespace: dict | None = None
 
         self._run_template_hook("setup")
@@ -1368,8 +1379,31 @@ class PresentationTemplateBase:
         """
         self.modify(id, mask=None)
 
-    def modify(self, id: IDKey, **props) -> None:
-        """Apply ``props`` to every element registered under ``id``.
+    def _edit_targets(self, target: IDKey | Element, command: str) -> list[Element]:
+        """Return the elements ``target`` names: itself, or those registered
+        under it as an id. Raises :class:`ValueError` naming ``command`` on an
+        id no element carries."""
+        if isinstance(target, Element):
+            return [target]
+        try:
+            return id_registry.get(target)
+        except KeyError:
+            raise ValueError(f"{command}: no element with id {target!r}") from None
+
+    @staticmethod
+    def _check_props(targets: list[Element], props: dict, command: str) -> None:
+        """Raise :class:`ValueError` on a property some target cannot apply."""
+        for el in targets:
+            for name in props:
+                if not callable(el.resolve_prop(name)):
+                    raise ValueError(
+                        f"{command}: {type(el).__name__} has no "
+                        f"'set_{name}' or '{name}' method"
+                    )
+
+    def modify(self, target: IDKey | Element, **props) -> None:
+        """Apply ``props`` to ``target``: an element, or every element
+        registered under an id.
 
         For each ``name=value`` pair, ``set_<name>(value)`` is called when the
         element defines it, otherwise ``<name>(value)``: ``color="red"`` calls
@@ -1377,19 +1411,90 @@ class PresentationTemplateBase:
         ``name`` matching neither raises :class:`ValueError`. The change applies
         from the reveal step of this call onward.
         """
-        try:
-            targets = id_registry.get(id)
-        except KeyError:
-            raise ValueError(f"modify: no element with id {id!r}") from None
-        for el in targets:
-            for name in props:
-                if not callable(el.resolve_prop(name)):
-                    raise ValueError(
-                        f"modify: element with id {id!r} has no "
-                        f"'set_{name}' or '{name}' method"
-                    )
+        targets = self._edit_targets(target, "modify")
+        self._check_props(targets, props, "modify")
+
+        def update(el: Element, t: float) -> None:
+            for name, value in props.items():
+                el.apply_prop(name, value)
+
         step = len(self.current_slide.steps) - 1
-        self._modifies.append((targets, props, step))
+        self._modifies.append((targets, update, step, None, f"modify: {target!r}"))
+
+    def animate(
+        self,
+        target: IDKey | Element,
+        update: Update | None = None,
+        *,
+        duration: float | None = None,
+        easing: str | Callable[[float], float] | None = None,
+        delay: float = 0.0,
+        **props,
+    ) -> None:
+        """Change ``target`` as :meth:`modify` does, and play the change.
+
+        ``target`` is an element, or the id of every element to animate. The
+        change is given one of two ways:
+
+        - ``props``, the properties of a :meth:`modify`, each interpolated
+          from the element's current state: ``shift=(3, 0)``, ``rotate=90``,
+          ``scale=2``, ``move_to=(0, 1)``, ``opacity=0``, ``color="red"``, or
+          any property with a number or a solid colour for a value. One that
+          does not interpolate raises :class:`ValueError`.
+        - ``update``, a function ``(element, t)`` that edits the element for
+          progress ``t``, from ``0`` (the start) to ``1`` (the end). Each call
+          receives the element as it was before the animation.
+
+        The element holds the end state from the reveal step of this call
+        onward. An output that plays animations (the HTML one) runs the
+        change when the step's page is shown after the page before it; every
+        other output draws the end state. The animations of one step share a
+        clock that starts when the page shows.
+
+        Parameters
+        ----------
+        target : IDKey or Element
+            What to animate.
+        update : callable, optional
+            The function ``(element, t)``; given in place of ``props``.
+        duration : float, optional
+            Seconds the animation lasts. Defaults to ``animation.duration``.
+        easing : str or callable, optional
+            ``"linear"``, ``"ease-in"``, ``"ease-out"``, ``"ease-in-out"``, or
+            a function mapping the fraction of the duration passed to ``t``.
+            Defaults to ``animation.easing``.
+        delay : float, optional
+            Seconds after the page shows before the animation starts.
+        **props
+            The properties to interpolate; given in place of ``update``.
+        """
+        targets = self._edit_targets(target, "animate")
+        if (update is None) == (not props):
+            raise ValueError(
+                "animate: give either properties to interpolate, as in "
+                "shift=(2, 0), or one function (element, t)"
+            )
+        if update is None:
+            self._check_props(targets, props, "animate")
+            update = interpolate_props(props)
+        elif not callable(update):
+            raise ValueError(
+                f"animate: the second argument is a function (element, t), got {update!r}"
+            )
+        if duration is None:
+            duration = config.get("animation.duration")
+        if duration <= 0 or delay < 0:
+            raise ValueError(
+                f"animate: duration is positive and delay is not negative, got "
+                f"duration={duration!r}, delay={delay!r}"
+            )
+        timing = AnimationTiming(
+            float(delay),
+            float(duration),
+            resolve_easing(config.get("animation.easing") if easing is None else easing),
+        )
+        step = len(self.current_slide.steps) - 1
+        self._modifies.append((targets, update, step, timing, f"animate: {target!r}"))
 
     def reveal(self, *ids: IDKey) -> None:
         """Show every element registered under each of ``ids``, from this reveal
@@ -1404,62 +1509,176 @@ class PresentationTemplateBase:
             self.modify(id, hidden=True)
 
     def _resolve_modifies(self) -> None:
-        """Apply the deferred ``modify`` calls.
+        """Apply the deferred ``modify`` and ``animate`` calls.
 
         Runs after regions are arranged. Edits are grouped by the root element
         containing each target. For each reveal step that carries an edit, the
-        root is cloned with every edit up to and including that step applied, the
-        previous version is hidden from that step onward, and the clone is shown
-        from it. A clone whose root a region stacks is held on the point its
+        root is cloned with every edit up to and including that step applied,
+        and from that step onward the clone stands in for the previous version,
+        in its place in the draw order. A clone whose root a region stacks is held on the point its
         edit fixes (see :meth:`_hold_clone_edges`).
+
+        A step that carries an animation also records the root's
+        :class:`~mate.core.animation.AnimationSamples` on the slide: copies of
+        the root at ``animation.fps`` evenly spaced times per second over the
+        seconds the step's animations take together, each with the earlier
+        steps' edits applied whole and the step's own edits at the progress
+        their timing gives them (an edit with no timing applies whole).
         """
         slide = self.current_slide
 
-        # root id -> (root, [(step, members, props), ...]); ``members`` are the
-        # tagged elements of one ``modify`` that descend from this root.
-        buckets: dict[int, tuple[Element, list[tuple[int, list[Element], dict]]]] = {}
-        for targets, props, step in self._modifies:
+        # root id -> (root, [(step, members, update, timing), ...]); ``members``
+        # are the targets of one edit that descend from this root.
+        buckets: dict[int, tuple[Element, list[tuple]]] = {}
+        # step -> seconds its animations take together.
+        durations: dict[int, float] = {}
+        # root id -> the step an overwrite or an alternate replaces it at.
+        replaced_at: dict[int, int] = {}
+        for replaced_step, el in slide.replaced:
+            replaced_at[id(el)] = min(replaced_step, replaced_at.get(id(el), replaced_step))
+        for targets, update, step, timing, call in self._modifies:
+            if timing is not None:
+                durations[step] = max(durations.get(step, 0.0), timing.end)
             members_by_root: dict[int, list[Element]] = {}
             for el in targets:
                 root = el
                 while root.parent is not None:
                     root = root.parent
+                if replaced_at.get(id(root), step + 1) <= step:
+                    raise ValueError(
+                        f"{call} is replaced by an overwrite or an alternate "
+                        f"at this step or an earlier one; edit what replaces it"
+                    )
                 members_by_root.setdefault(id(root), []).append(el)
                 buckets.setdefault(id(root), (root, []))
             for root_id, members in members_by_root.items():
-                buckets[root_id][1].append((step, members, props))
+                buckets[root_id][1].append((step, members, update, timing))
 
         held: list[tuple[Element, Element, float]] = []
+        # (root, final clone, samples, align fraction) per sampled root a
+        # region stacks.
+        held_samples: list[tuple[Element, Element, AnimationSamples, float]] = []
         for root, edits in buckets.values():
             steps = sorted({edit[0] for edit in edits})
             align_fraction = self._stack_align_fraction(root)
             previous = root
-            clones: dict[int, Element] = {}
             for step in steps:
-                mapping: dict[int, Element] = {}
-                clone = root._copy(mapping)
-                for edit_step, members, props in edits:
-                    if edit_step > step:
-                        continue
-                    for el in members:
-                        node = mapping[id(el)]
-                        for name, value in props.items():
-                            node.apply_prop(name, value)
-                slide.replaced.append((step, previous))
-                slide.steps[step].append(clone)
-                clones[step] = clone
+                earlier = [edit for edit in edits if edit[0] < step]
+                current = [edit for edit in edits if edit[0] == step]
+                if any(edit[3] is not None for edit in current):
+                    samples = self._sample_animation(
+                        root, earlier, current, step, durations[step]
+                    )
+                    slide.animations.append(samples)
+                    clone = samples.final[id(samples.start)]
+                    if align_fraction is not None:
+                        held_samples.append((root, clone, samples, align_fraction))
+                else:
+                    mapping: dict[int, Element] = {}
+                    clone = root._copy(mapping)
+                    for _, members, update, _ in earlier + current:
+                        for el in members:
+                            update(mapping[id(el)], 1.0)
+                slide.stand_ins.append((step, previous, clone))
                 previous = clone
                 if align_fraction is not None:
                     held.append((root, clone, align_fraction))
-            # A removal scheduled for the original (by an alternate or
-            # overwrite) also drops the clone standing in for it at that step.
-            for s, el in list(slide.replaced):
-                if el is root and s not in clones:
-                    active = [st for st in steps if st <= s]
-                    if active:
-                        slide.replaced.append((s, clones[active[-1]]))
-        self._hold_clone_edges(held)
+        self._hold_sample_edges(held, held_samples)
         self._modifies = []
+
+    @classmethod
+    def _hold_sample_edges(
+        cls,
+        held: list[tuple[Element, Element, float]],
+        held_samples: list[tuple[Element, Element, AnimationSamples, float]],
+    ) -> None:
+        """Hold every clone in ``held`` and the samples of ``held_samples``.
+
+        The first sample of each sampled root is held with the clones (see
+        :meth:`_hold_clone_edges`). When it measures the size of the final
+        clone, the root keeps one size over the animation and every other
+        sample takes the final clone's translation; otherwise each sample is
+        measured and held on its own.
+        """
+        before = {id(final): final._pos for _, final, _, _ in held_samples}
+        cls._hold_clone_edges(
+            held
+            + [
+                (root, samples.samples[0][0], fraction)
+                for root, _, samples, fraction in held_samples
+            ]
+        )
+        resized: list[tuple[Element, Element, float]] = []
+        for root, final, samples, fraction in held_samples:
+            rest = [sample for sample, _ in samples.samples[1:]]
+            if final.get_bbox()[2:] == samples.samples[0][0].get_bbox()[2:]:
+                delta = final._pos - before[id(final)]
+                for sample in rest:
+                    sample._translate(delta)
+                    sample._apply_translation_to_bbox_cache(delta)
+            else:
+                resized.extend((root, sample, fraction) for sample in rest)
+        cls._hold_clone_edges(resized)
+
+    @staticmethod
+    def _sample_animation(
+        root: Element,
+        earlier: list[tuple],
+        current: list[tuple],
+        step: int,
+        duration: float,
+    ) -> AnimationSamples:
+        """Return the states ``root`` goes through while ``step`` animates.
+
+        ``earlier`` are the edits of the steps before and ``current`` those
+        of ``step``, each ``(step, members, update, timing)``. The state
+        before the step is a copy of ``root`` with ``earlier`` applied; every
+        sample and the final state are copies of it with ``current`` applied
+        in call order. A target whose position takes a measurement to read
+        (an inline node, a group, a node with children) is measured once in
+        that state, and every copy starts from the boxes it filled.
+        """
+        start_mapping: dict[int, Element] = {}
+        start = root._copy(start_mapping)
+        for _, members, update, _ in earlier:
+            for el in members:
+                update(start_mapping[id(el)], 1.0)
+        targets = [
+            (start_mapping[id(el)], update, timing)
+            for _, members, update, timing in current
+            for el in members
+        ]
+        measured = [
+            node
+            for node, _, timing in targets
+            if timing is not None
+            and (node.placement != "fixed" or isinstance(node, Group) or node.children)
+        ]
+        if measured:
+            measure_all(measured)
+
+        def state(time: float | None) -> tuple[Element, dict[int, Element]]:
+            mapping: dict[int, Element] = {}
+            copy = start._copy(mapping)
+            stack = [start]
+            while stack:
+                node = stack.pop()
+                mapping[id(node)]._bbox = node._bbox
+                stack.extend(node.children)
+            for node, update, timing in targets:
+                whole = timing is None or time is None
+                update(mapping[id(node)], 1.0 if whole else timing.progress(time))
+            return copy, mapping
+
+        count = max(1, round(duration * config.get("animation.fps")))
+        samples = AnimationSamples(
+            step=step,
+            duration=duration,
+            start=start,
+            final=state(None)[1],
+            samples=[state(duration * index / count) for index in range(count + 1)],
+        )
+        return samples
 
     def _stack_align_fraction(self, el: Element) -> float | None:
         """Return the fraction of ``el``'s width that its region's stack pins.

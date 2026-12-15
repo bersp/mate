@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 import string
+from functools import cache
 from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
@@ -190,6 +191,7 @@ def _leaf_text_markup(el: Text) -> str:
     return _markdown_to_typst(el.content)
 
 
+@cache
 def _markdown_to_typst(s: str) -> str:
     r"""Translate the Markdown markup of ``s`` into Typst markup.
 
@@ -397,7 +399,7 @@ def _typst_paint(color: str | Gradient | None, opacity: float, default: str) -> 
 def _typst_fill(
     color: str | Gradient | None, opacity: float | None, *, zero_is_none: bool = True
 ) -> str:
-    """Resolve ``(fill_color, fill_opacity)`` into a Typst ``fill:`` value.
+    """Resolve a fill colour and its opacity into a Typst ``fill:`` value.
 
     With ``zero_is_none`` (the default), ``opacity == 0`` returns ``"none"`` —
     the "no fill" value. With ``zero_is_none=False``, ``opacity == 0`` is a
@@ -409,6 +411,12 @@ def _typst_fill(
     if op == 0 and zero_is_none:
         return "none"
     return _typst_paint(color, op, _DEFAULT_FILL_COLOR)
+
+
+def _fill_opacity(el: Drawable) -> float:
+    """Return the opacity of ``el``'s fill: ``fill_opacity`` times ``opacity``."""
+    fill = 1.0 if el.fill_opacity is None else el.fill_opacity
+    return fill if el.opacity is None else fill * el.opacity
 
 
 def _typst_dash(dash: str | list[float]) -> str:
@@ -430,13 +438,15 @@ def _typst_stroke(el: Drawable) -> str:
     canonical "no stroke" case). With only width and colour set, emits the
     compact ``"<width>cm + <paint>"``; when ``stroke_dash``/``stroke_cap``/
     ``stroke_join`` are present, emits a ``stroke(...)`` call carrying them.
-    ``stroke_opacity`` transparentizes the paint; the paint falls back to
+    ``stroke_opacity`` times ``opacity`` transparentizes the paint; the paint falls back to
     ``"black"`` when ``stroke_color`` is ``None``.
     """
     w = 0.0 if el.stroke_width is None else el.stroke_width
     if w == 0:
         return "none"
     op = 1.0 if el.stroke_opacity is None else el.stroke_opacity
+    if el.opacity is not None:
+        op *= el.opacity
     paint = _typst_paint(el.stroke_color, op, _DEFAULT_STROKE_COLOR)
     if el.stroke_dash is None and el.stroke_cap is None and el.stroke_join is None:
         return f"{w}cm + {paint}"
@@ -474,9 +484,11 @@ def _text_style_attrs(el: Text, *, with_paint: bool = True) -> list[str]:
         attrs.append(f'style: "{el.style}"')
     if el.letter_spacing is not None:
         attrs.append(f"tracking: {el.letter_spacing}em")
-    if with_paint and not (el.fill_color is None and el.fill_opacity is None):
+    if with_paint and not (
+        el.fill_color is None and el.fill_opacity is None and el.opacity is None
+    ):
         attrs.append(
-            f"fill: {_typst_fill(el.fill_color, el.fill_opacity, zero_is_none=False)}"
+            f"fill: {_typst_fill(el.fill_color, _fill_opacity(el), zero_is_none=False)}"
         )
     if with_paint and not (el.stroke_color is None and el.stroke_width is None):
         attrs.append(f"stroke: {_typst_stroke(el)}")
@@ -552,7 +564,7 @@ def _shape_markup(el: Rectangle | Circle | Ellipse) -> str:
     ``fill_color``/``fill_opacity``/``stroke_color``/``stroke_width``
     fields, resolved locally — no parent walk.
     """
-    fill = _typst_fill(el.fill_color, el.fill_opacity)
+    fill = _typst_fill(el.fill_color, _fill_opacity(el))
     stroke = _typst_stroke(el)
     if isinstance(el, Rectangle):
         radius = _typst_radius(el.corner_radius)
@@ -605,7 +617,7 @@ def _polygon_markup(el: Polygon) -> str:
     Vertices are normalized to the bbox's top-left in Typst's y-down
     frame; ``#polygon`` closes the path automatically.
     """
-    fill = _typst_fill(el.fill_color, el.fill_opacity)
+    fill = _typst_fill(el.fill_color, _fill_opacity(el))
     stroke = _typst_stroke(el)
     left = min(p.x for p in el.points)
     top = max(p.y for p in el.points)
@@ -640,7 +652,7 @@ def _curve_markup(el: Curve) -> str:
     The points are mapped in one array operation and handed out in
     segment order, the order of ``Curve._local_points``.
     """
-    fill = _typst_fill(el.fill_color, el.fill_opacity)
+    fill = _typst_fill(el.fill_color, _fill_opacity(el))
     stroke = _typst_stroke(el)
     points = el._local_points
     left, top, width, height = _points_extent(points)
@@ -805,12 +817,32 @@ def _collect_fixed(el: Element) -> list[Element]:
     return out
 
 
-def _render_placed(
-    el: Element,
-    render_node: RenderNode,
-    canvas: tuple[float, float] | None = None,
-) -> list[tuple[float, str]]:
-    """Emit ``#place`` blocks for ``el`` and every fixed descendant.
+def _placed_nodes(el: Element) -> list[Element]:
+    """Return ``el`` and every fixed descendant, in tree order.
+
+    These are the nodes that each get a ``#place`` block of their own.
+    """
+    out = [el]
+    for sub in _collect_fixed(el):
+        out.extend(_placed_nodes(sub))
+    return out
+
+
+def _placed_body(el: Element, render_node: RenderNode) -> str:
+    """Return the body ``el`` carries inside its own ``#place`` block.
+
+    A fixed descendant sits outside any ancestor's ``#hide`` wrapper: the
+    effective-hidden flag is applied here so an ancestor's ``hidden=True``
+    reaches it.
+    """
+    body = render_node(el, False)
+    if not el.hidden and el.get_effective_hidden():
+        body = f"#hide[{body}]"
+    return body
+
+
+def _place_line(el: Element, body: str, canvas: tuple[float, float] | None) -> str:
+    """Emit the ``#place`` block that draws ``body`` at ``el``'s position.
 
     Slide coordinates are y-up with origin at the slide centre; Typst's
     page coordinates are y-down with origin at the page's top-left. The
@@ -836,32 +868,8 @@ def _render_placed(
     Every other anchor wraps the placement in
     ``#context { let __s = measure(__b); ... }`` so Typst supplies the
     body's measured size at compile time; Python still doesn't measure
-    for rendering. Fixed descendants are emitted as siblings (not
-    nested) so Typst's flow doesn't stack them inside the parent —
-    only the explicit dx/dy decide position.
-
-    Parameters
-    ----------
-    el : Element
-        Fixed root.
-    render_node : RenderNode
-        Backend-specific body renderer (renderer vs measurer differ
-        only in this callable).
-    canvas : tuple[float, float] or None
-        ``(width, height)`` of the slide in cm for renderer mode, or
-        ``None`` for the measurer's aux-doc mode (see above).
-
-    Returns
-    -------
-    list[tuple[float, str]]
-        One ``(z_order, line)`` pair per placed node, in tree order.
+    for rendering.
     """
-    body = render_node(el, False)
-    # A fixed descendant sits in its own `#place` block, outside any
-    # ancestor's `#hide` wrapper. Apply the effective-hidden flag
-    # locally so an ancestor's `hidden=True` reaches it.
-    if not el.hidden and el.get_effective_hidden():
-        body = f"#hide[{body}]"
     h_mul, v_mul = anchor_offsets(el._anchor)
     if canvas is None:
         dx_const = el._pos.x
@@ -898,7 +906,39 @@ def _render_placed(
             f"place(top + left, dx: {dx_expr}, dy: {dy_expr}, __b) "
             "}"
         )
-    out = [(el.get_effective_z_order(), line)]
-    for sub in _collect_fixed(el):
-        out.extend(_render_placed(sub, render_node, canvas))
+    return line
+
+
+def _render_placed(
+    el: Element,
+    render_node: RenderNode,
+    canvas: tuple[float, float] | None = None,
+) -> list[tuple[float, str]]:
+    """Emit ``#place`` blocks for ``el`` and every fixed descendant.
+
+    Each block is the :func:`_place_line` of one node's :func:`_placed_body`.
+    Fixed descendants are emitted as siblings (not nested) so Typst's flow
+    doesn't stack them inside the parent: only the explicit dx/dy decide
+    position.
+
+    Parameters
+    ----------
+    el : Element
+        Fixed root.
+    render_node : RenderNode
+        Backend-specific body renderer (renderer vs measurer differ
+        only in this callable).
+    canvas : tuple[float, float] or None
+        ``(width, height)`` of the slide in cm for renderer mode, or
+        ``None`` for the measurer's aux-doc mode (see :func:`_place_line`).
+
+    Returns
+    -------
+    list[tuple[float, str]]
+        One ``(z_order, line)`` pair per placed node, in tree order.
+    """
+    out: list[tuple[float, str]] = []
+    for node in _placed_nodes(el):
+        line = _place_line(node, _placed_body(node, render_node), canvas)
+        out.append((node.get_effective_z_order(), line))
     return out

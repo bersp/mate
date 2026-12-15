@@ -4,14 +4,17 @@ from dataclasses import dataclass
 from typing import Iterator
 
 from ..log import logger
+from .animation import AnimationSamples, PageAnimation
 from .element import Element
 
 
 @dataclass
 class Snapshot:
-    """One compiled page of a :class:`Slide`: its rendered placements in draw order."""
+    """One compiled page of a :class:`Slide`: its rendered placements in draw
+    order, and the animation it plays when shown after the page before it."""
 
     placements: list[str]
+    animation: PageAnimation | None = None
 
 
 class Slide:
@@ -40,6 +43,9 @@ class Slide:
     steps : list[list[Element]]
         Root elements grouped by reveal step; elements with
         ``placement != "fixed"`` are skipped at render time.
+    animations : list[AnimationSamples]
+        The sampled states of each root an animation changes, filled when the
+        slide's edits are resolved and dropped once the slide is sealed.
     snapshots : list[Snapshot]
         The sealed pages, filled by :meth:`Presentation.end_slide`. Empty until
         the slide is sealed.
@@ -60,7 +66,11 @@ class Slide:
         self.background: Element | None = None
         self.steps: list[list[Element]] = [[]]
         self.replaced: list[tuple[int, Element]] = []
+        # (step, element, stand-in): from `step` on, `stand-in` is drawn in
+        # the place `element` holds in the draw order.
+        self.stand_ins: list[tuple[int, Element, Element]] = []
         self.reveals: list[tuple[int, Element]] = []
+        self.animations: list[AnimationSamples] = []
         self.snapshots: list[Snapshot] = []
 
     @property
@@ -112,8 +122,10 @@ class Slide:
         """Yield ``(roots, hidden_ids)`` for each reveal step.
 
         ``roots`` is the cumulative root elements visible at step ``k``: an
-        element marked in :attr:`replaced` at step ``j`` is dropped from every
-        step ``k >= j``.
+        element with a stand-in in :attr:`stand_ins` at a step ``j <= k`` gives
+        its place among them to the stand-in, which may have one of its own,
+        and an element marked in :attr:`replaced` at step ``j`` is dropped,
+        stand-ins included, from every step ``k >= j``.
 
         ``hidden_ids`` are the ``id()`` of nodes registered in :attr:`reveals`
         whose reveal step has not yet arrived (``r > k``); the renderer keeps
@@ -123,7 +135,14 @@ class Slide:
         revealed: list[Element] = []
         for k, step in enumerate(self.steps):
             revealed = revealed + step
+            stand_in = {id(el): new for j, el, new in self.stand_ins if j <= k}
             dropped = {id(el) for j, el in self.replaced if j <= k}
-            roots = [e for e in revealed if id(e) not in dropped]
+            roots = []
+            for el in revealed:
+                if id(el) in dropped:
+                    continue
+                while id(el) in stand_in:
+                    el = stand_in[id(el)]
+                roots.append(el)
             hidden = {id(el) for r, el in self.reveals if r > k}
             yield roots, hidden
