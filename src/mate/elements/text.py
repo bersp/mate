@@ -280,6 +280,8 @@ class Text(Drawable):
                     self._set_field("weight", weight, propagate=True)
                     self._set_field("style", style, propagate=True)
                     self._set_field("letter_spacing", letter_spacing, propagate=True)
+                    self._set_field("fill_color", self.fill_color, propagate=True)
+                    self._set_field("fill_opacity", fill_opacity, propagate=True)
             # Strip inherited defaults off math fragments so each carries only
             # its explicit overrides; the equation's own ``#text`` supplies the
             # base font, size and fill the fragments inherit.
