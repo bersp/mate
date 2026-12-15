@@ -20,6 +20,9 @@ _MISSING = object()
 # a level past 6 uses ``h6``.
 # ``title.max_width`` and ``subtitle.max_width`` cap the line width in cm of the
 # two blocks the title region holds; ``None`` wraps each to that region's width.
+# ``title.fit`` sets the title smaller when the stack of the title region is
+# taller than the region, every other element of the stack keeping its size;
+# ``title.fit_min_scale`` is the smallest scale the title takes.
 #
 # The ``warn.*`` keys are the build-time checks, each off by default and each
 # reporting through the logger. ``warn.overflow`` names every region whose
@@ -112,6 +115,8 @@ _DEFAULTS: dict[str, object] = {
     "title.fontsize": 14.0,
     "title.color": "black",
     "title.max_width": None,
+    "title.fit": True,
+    "title.fit_min_scale": 0.6,
     "subtitle.font": "libertinus serif",
     "subtitle.fontweight": "regular",
     "subtitle.fontsize": 12.0,

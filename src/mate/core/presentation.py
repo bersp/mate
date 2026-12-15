@@ -134,7 +134,9 @@ class Presentation(PresentationTemplateBase):
         gets its footer, on the first reveal step, with
         the number that stands once the slide's own commands have run. The
         regions are arranged once over the slide's full content, so every
-        position is baked before any page is rendered, and the template's
+        position is baked before any page is rendered. With ``title.fit``
+        on, the title of a ``title`` region whose stack is taller than the
+        region is set smaller and that region arranged again. The template's
         :meth:`on_slide_arranged` runs on the result, the roots it adds
         landing on the first reveal step; each reveal step is then
         rendered as a :class:`Snapshot` of its cumulative root elements, with
@@ -154,6 +156,8 @@ class Presentation(PresentationTemplateBase):
             slide.steps[0].append(footer)
         for region in self.layout.regions.values():
             region.arrange()
+        if config.get("title.fit"):
+            self._fit_title()
         self._run_slide_arranged_hook()
         if config.get("warn.overflow"):
             log_overflows(

@@ -152,6 +152,29 @@ _BUILTIN_BULLET_SYMBOLS: dict[str, BulletSymbolBuilder] = {
 }
 
 
+# A stack taller than its room by less than this fits.
+_FIT_TOLERANCE = 0.01  # cm
+
+
+def _scale_text_size(text: Text, scale: float) -> None:
+    """Multiply the font size and the line gap of ``text`` and of every
+    :class:`Text` below it by ``scale``.
+
+    A span set at a size of its own keeps its ratio to the text around it.
+    A math fragment carries no size and follows its equation. Invalidates the
+    bbox cache of the text's tree.
+    """
+    stack: list[Element] = [text]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Text):
+            if node.fontsize is not None:
+                node.fontsize *= scale
+            node.line_gap *= scale
+        stack.extend(node.children)
+    text._invalidate_tree()
+
+
 # The file name a ``python mate`` block is compiled under, ending with the
 # line of the deck file the block opens on.
 _PYTHON_BLOCK_NAME = "<python mate block, line "
@@ -1020,6 +1043,7 @@ class PresentationTemplateBase:
             )
             title_region.add(title)
             members.add(title)
+            slide.title_text = title
 
         if slide.subtitle is not None:
             subtitle_width = config.get("subtitle.max_width")
@@ -1038,6 +1062,79 @@ class PresentationTemplateBase:
 
         slide.add(members)
         return members
+
+    def _fit_title(self) -> None:
+        """Shrink the slide's title when the stack of the ``title`` region
+        is taller than the region, and arrange the region again.
+
+        Runs after the regions are arranged, on the boxes that pass measured.
+        The title is the slide's ``title_text``, or the first :class:`Text`
+        of the stack on a slide that names none. It takes the scale
+        :meth:`fit_text_height` finds, down to ``title.fit_min_scale``; every
+        other element of the stack and the gaps keep their size.
+        """
+        region = self.layout.regions.get("title")
+        if region is None:
+            return
+        title = self.current_slide.title_text
+        if title is None:
+            title = next((el for el in region.elements if isinstance(el, Text)), None)
+        if title is None or not any(el is title for el in region.elements):
+            return
+        room = region.height - (union_bbox(region.elements)[3] - title.get_height())
+        if self.fit_text_height([title], room) < 1.0:
+            region.arrange()
+
+    def fit_text_height(
+        self, texts: list[Text], height: float, min_scale: float | None = None
+    ) -> float:
+        """Shrink ``texts`` by one common scale until their heights add up to
+        ``height`` cm or less, and return the scale.
+
+        ``texts`` are stacked or free; ``height`` is the room their heights
+        share, less the gaps and any other element set between them. Texts
+        that fit are left alone and the scale is ``1.0``, at the cost of no
+        query when their boxes are measured. Otherwise the scales from
+        ``0.95`` down to ``min_scale`` in steps of ``0.05`` are measured in
+        one pass, each text wrapping again at its own ``max_width``, and the
+        largest that fits is applied: the font size and the line gap of each
+        text, and of every span inside it, are multiplied by it. When none
+        fits the texts take ``min_scale`` and stay taller than ``height``.
+        ``min_scale`` defaults to the ``title.fit_min_scale`` config value.
+
+        The texts keep their position: a region holding them is arranged
+        again by the caller, and a free text is placed after the call.
+        """
+        if min_scale is None:
+            min_scale = config.get("title.fit_min_scale")
+        if not 0 < min_scale <= 1:
+            raise ValueError(
+                f"the smallest scale of a text fit (title.fit_min_scale) is "
+                f"above 0 and at most 1, got {min_scale!r}"
+            )
+        measure_all(text for text in texts if text._bbox is None)
+        if sum(text.get_height() for text in texts) <= height + _FIT_TOLERANCE:
+            return 1.0
+
+        scales = [
+            percent / 100 for percent in range(95, 0, -5) if percent / 100 > min_scale
+        ] + [min_scale]
+        trials = []
+        for scale in scales:
+            copies = [text.copy() for text in texts]
+            for copy in copies:
+                _scale_text_size(copy, scale)
+            trials.append(copies)
+        measure_all(copy for copies in trials for copy in copies)
+        fitting = (
+            scale
+            for scale, copies in zip(scales, trials)
+            if sum(copy.get_height() for copy in copies) <= height + _FIT_TOLERANCE
+        )
+        scale = next(fitting, min_scale)
+        for text in texts:
+            _scale_text_size(text, scale)
+        return scale
 
     def on_directive(self, directive: Directive) -> None:
         """Handle an off-slide ``#>`` directive, fired at its position in the deck.

@@ -216,6 +216,7 @@ class PresentationTemplate(PresentationTemplateBase):
             )
             title_region.add(title)
             members.add(title)
+            slide.title_text = title
 
         if slide.subtitle is not None:
             subtitle_width = config.get("subtitle.max_width")

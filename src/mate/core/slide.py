@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
 
 from ..log import logger
 from .animation import AnimationSamples, PageAnimation
 from .element import Element
+
+if TYPE_CHECKING:
+    from ..elements.text import Text
 
 
 @dataclass
@@ -30,6 +33,10 @@ class Slide:
     title, subtitle : str | None
         The slide's title and subtitle text; :meth:`Presentation.add_title`
         turns the title string into a rendered ``Text``.
+    title_text : Text | None
+        The ``Text`` the title is set in, the one ``title.fit`` shrinks.
+        ``None`` leaves that to the first ``Text`` the ``title`` region
+        stacks.
     is_cover : bool
         ``True`` for a generated cover page.
     counted : bool
@@ -60,6 +67,7 @@ class Slide:
     ) -> None:
         self.title: str | None = title
         self.subtitle: str | None = subtitle
+        self.title_text: Text | None = None
         self.is_cover: bool = is_cover
         self.counted: bool = (not is_cover) if counted is None else counted
         self.number: int | None = None
