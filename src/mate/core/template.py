@@ -346,6 +346,31 @@ class PresentationTemplateBase:
         """
         return None
 
+    def on_slide_start(self) -> None:
+        """Prepare the slide that just opened.
+
+        Runs for every slide, a cover and a slide a template builds itself
+        included, once the slide is the current one, its number is set and the
+        active region and every region's anchor are back to their defaults,
+        before any content is added. A deck slide receives its title after
+        this hook. The place to reset per-slide state and to give the regions
+        the geometry the slide's content is laid out in. Every template of
+        the stack runs its own definition, as for :meth:`setup`.
+        """
+
+    def on_slide_arranged(self) -> None:
+        """Finish the slide whose regions were just arranged.
+
+        Runs for every slide, a cover and a slide a template builds itself
+        included, when the slide closes: every region is arranged, so each
+        element's position and size can be read. An element added from here
+        carries its own position (no region stacks it) and is placed on the
+        slide's first reveal step, where the footer sits: it shows on every
+        page of the slide, drawn in ``z_order`` among the other elements.
+        Every template of the stack runs its own definition, as for
+        :meth:`setup`.
+        """
+
     def draw_layout(
         self, regions: list[str] | None = None, stroke_width: float = 0.03
     ) -> Group:

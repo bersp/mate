@@ -79,9 +79,11 @@ class Presentation(PresentationTemplateBase):
     ) -> Slide:
         """Create, attach, and return a fresh open slide.
 
-        The template's :meth:`background` element, when any, is added first
-        and takes a ``z_order`` of ``-inf``, behind everything, unless it
-        carries one of its own. ``counted`` says whether the slide takes
+        The template's :meth:`on_slide_start` runs once the slide is the
+        current one, numbered, with the active region and the region anchors
+        reset. The template's :meth:`background` element, when any, is then
+        added first and takes a ``z_order`` of ``-inf``, behind everything,
+        unless it carries one of its own. ``counted`` says whether the slide takes
         a number: ``None`` (default) counts every slide but a cover
         (``is_cover``). A counted slide advances ``slide_counter`` and takes
         its value as ``number``; :meth:`adjust_slide_count` moves the counter
@@ -100,6 +102,7 @@ class Presentation(PresentationTemplateBase):
             rf"[yellow]NEW SLIDE[/yellow] ({len(self.slides)}) {title!r}",
             extra={"markup": True, "highlighter": None},
         )
+        self._run_template_hook("on_slide_start")
         background = self.background()
         if background is not None:
             if background.get_z_order() is None:
@@ -134,7 +137,9 @@ class Presentation(PresentationTemplateBase):
         A counted slide gets its footer first, on the first reveal step, with
         the number that stands once the slide's own commands have run. The
         regions are arranged once over the slide's full content, so every
-        position is baked before any page is rendered; each reveal step is then
+        position is baked before any page is rendered, and the template's
+        :meth:`on_slide_arranged` runs on the result, the roots it adds
+        landing on the first reveal step; each reveal step is then
         rendered as a :class:`Snapshot` of its cumulative root elements, with
         the animation the step plays. The cleared regions are reused by the
         next slide.
@@ -146,6 +151,7 @@ class Presentation(PresentationTemplateBase):
             slide.steps[0].append(footer)
         for region in self.layout.regions.values():
             region.arrange()
+        self._run_slide_arranged_hook()
         if config.get("warn.overflow"):
             log_overflows(
                 find_overflows(self.layout, self._alternate_slots), f"Slide {number}"
@@ -173,6 +179,18 @@ class Presentation(PresentationTemplateBase):
             rf"[yellow b]Generating[/yellow b] Slide {number}{suffix}",
             extra={"markup": True, "highlighter": None},
         )
+
+    def _run_slide_arranged_hook(self) -> None:
+        """Run :meth:`on_slide_arranged` and move every root it adds to the
+        slide's first reveal step."""
+        slide = self.current_slide
+        before = {id(el) for step in slide.steps for el in step}
+        self._run_template_hook("on_slide_arranged")
+        for step in slide.steps[1:]:
+            added = [el for el in step if id(el) not in before]
+            for el in added:
+                step.remove(el)
+            slide.steps[0].extend(added)
 
     def _warn_widows(self, number: int) -> None:
         """Log a warning for each paragraph of this slide ending in a short line.
