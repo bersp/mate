@@ -1,4 +1,4 @@
-"""Translation of elements into Typst markup, plus the font paths, user preamble
+"""Translation of elements into Typst markup, plus the font paths, preamble
 and :class:`TypstError` every Typst compile and query uses."""
 
 from __future__ import annotations
@@ -84,15 +84,16 @@ def _font_paths() -> list[str]:
     return [str(_FONTS_DIR), *config.font_paths]
 
 
-def _user_preamble() -> str:
-    """Return the ``typst.preamble`` config value, terminated with a newline.
+def _preamble() -> str:
+    """Return the block at the top of every measure and render document,
+    ahead of the page setup.
 
-    The block sits at the top of every measure and render document, ahead of
-    the page setup; its imports and definitions are visible to all markup.
-    Empty by default, yielding an empty string.
+    A show rule that keeps an inline equation on one line, then the
+    ``typst.preamble`` config value, whose imports and definitions are
+    visible to all markup.
     """
     text = str(config.get("typst.preamble"))
-    return text + "\n" if text else ""
+    return "#show math.equation.where(block: false): box\n" + (text + "\n" if text else "")
 
 
 # Function that turns an element into its rendered Typst string. The

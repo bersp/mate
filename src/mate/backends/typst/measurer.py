@@ -26,10 +26,10 @@ from .markup import (
     _leaf_markup,
     _leaf_text_markup,
     _math_run_markup,
+    _preamble,
     _render_placed,
     _transformed_size,
     _typst_diagnostics,
-    _user_preamble,
     _wrap_align,
     _wrap_line_gap,
     _wrap_max_width,
@@ -354,7 +354,7 @@ class TypstMeasurer:
         # measures to zero without a query and is not cached.
         cache = _measure_cache()
         font_signature = _font_signature()
-        preamble = _user_preamble()
+        preamble = _preamble()
         bodies: dict[int, str] = {}
         keys: dict[int, str] = {}
         pending: list[int] = []
@@ -459,7 +459,7 @@ class TypstMeasurer:
             if not bare:
                 continue
             probe = (
-                _user_preamble()
+                _preamble()
                 + "#set page(margin: 0cm)\n"
                 + f"#context [ #metadata(measure([{bare}]).width/1cm)<bbox> ]\n"
             )

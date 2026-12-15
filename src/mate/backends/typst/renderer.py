@@ -28,10 +28,10 @@ from .markup import (
     _place_line,
     _placed_body,
     _placed_nodes,
+    _preamble,
     _render_placed,
     _transformed_size,
     _typst_diagnostics,
-    _user_preamble,
     _wrap_align,
     _wrap_line_gap,
     _wrap_max_width,
@@ -377,11 +377,11 @@ class TypstRenderer:
         after the page setup, and each occurrence references the binding:
         Typst parses and evaluates it once. The curve bindings of
         :meth:`render_snapshots` precede the placement bindings. The preamble
-        is the user preamble, the page setup and the curve bindings.
+        is :func:`_preamble`, the page setup and the curve bindings.
         """
         width, height = canvas
         preamble = (
-            _user_preamble()
+            _preamble()
             + f"#set page(width: {width}cm, height: {height}cm, margin: 0cm)\n"
             + "".join(
                 f"#let {name} = [{markup}]\n" for markup, name in self._curve_bindings.items()
