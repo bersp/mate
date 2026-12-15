@@ -74,6 +74,7 @@ Text in the left cell.
 | `> add : Circle(0.5, pos=(0, 1))` | any element; `region=` stacks it |
 | `> add text : "words"` | `region`, `align`, any `Text` keyword |
 | `> modify : "id", color="red"` | any property with a setter, from this step on |
+| `> animate : "id", shift=(3, 0)` | as `> modify`, played in the HTML output; `duration`, `easing`, `delay` |
 | `> reveal : "id"`, `> hide : "id"` | ids, several per line |
 | `> mask image : "id", x=0, y=0, width=0.5, height=1` | fractions of the image |
 | `> draw layout` | debug overlay of the regions; remove before finishing |
@@ -320,7 +321,8 @@ is one call; a blockquote can hold several.
 | `> add mate figure : "f.py"` | `path`, `region`, `floating`, `pos`, `anchor`, plus `align`, `id`, `z_order` |
 | `> add : Circle(0.5, pos=(0, 1))` | `element`, `region=None` (no region means the element floats at its own `pos`) |
 | `> add text : "words"` | `text`, `region`, `floating`, `align`, plus any `Text` keyword |
-| `> modify : "id", color="red"` | `id`, then any property with a setter |
+| `> modify : "id", color="red"` | `id` (or the element, in Python), then any property with a setter |
+| `> animate : "id", shift=(3, 0)` | `id` (or the element), then the properties to interpolate or one function `(element, t)`, plus `duration`, `easing`, `delay` (section 7, "Animations") |
 | `> reveal : "id", "other"` | ids to show from this step on; `> hide` takes the same and hides them, their boxes held |
 | `> mask image : "id"` | `id`, `x=0`, `y=0`, `width=1`, `height=1` (fractions) |
 | `> unmask image : "id"` | `id` |
@@ -568,9 +570,9 @@ revealing never moves what is already visible.
   names. The held box counts in the group's
   box: a region places the drawing by its full extent on every step, and a
   hidden layer off to one side leaves the visible part off-centre until it
-  appears. `opacity` is a different knob,
-  writing `fill_opacity` alone: it leaves a stroke visible and, set back to 1,
-  fills a shape that was drawn as an outline.
+  appears. `opacity` is a different knob: it fades everything the element
+  draws, fill and stroke alike, and `opacity=0` draws nothing while the box
+  stays. An image or a video is drawn at 0 or 1.
 - `> mask image : "id", x=0.2, y=0.3, width=0.4, height=0.5` shows a window of a tagged
   image while the picture holds its place; `> unmask image : "id"` restores it.
   (`crop=` on `> add image` is different: it draws a different picture, and the
@@ -598,6 +600,52 @@ An `alternate` reserves the height of its tallest variant; content below it
 never moves. Each `> alt` opens a reveal step, a `> pause` inside a variant
 reveals that variant cumulatively before the next one takes over, and a block
 written after the fence lands in the last variant's step.
+
+### Animations
+
+`> animate` is a `> modify` whose change plays in the HTML output. Every other
+output draws the end state, exactly as `> modify` leaves it.
+
+```markdown
+> add : Circle(0.5, pos=(-5, 0), id="ball")
+
+> pause
+> animate : "ball", shift=(10, 0)
+> animate : "note", opacity=0, duration=0.4, delay=0.3
+```
+
+- The properties are those of `> modify`, each interpolated from the element's
+  current state: `shift`, `move_to`, `rotate`, `scale`, `opacity`, `color`,
+  and any property whose value is a number or a solid colour (`width`,
+  `stroke_width`, `fill_color`, ...). `hidden` and the other switches raise;
+  fade with `opacity`.
+- `duration` (seconds, 0.6 by default), `easing` (`"linear"`, `"ease-in"`,
+  `"ease-out"`, `"ease-in-out"`, the default, or a function of `t`) and
+  `delay` (seconds) time one call. The animations of one step start together
+  when its page shows; `delay` staggers them and `> pause` puts the next one
+  on its own click. The defaults are `animation.duration` and
+  `animation.easing`.
+- It plays when the viewer steps forward onto the page. Stepping back or
+  jumping to the page shows the end state. An animation on a slide's first
+  step plays when the slide opens, and the one on the deck's first page when
+  the deck opens on it.
+- In a `python mate` fence the first argument is the id or the element, and a
+  function `(element, t)` replaces the properties for a motion they cannot
+  describe. It receives the element as it was before the animation and `t`
+  from 0 to 1, and whatever it leaves at `t=1` is the end state:
+
+````markdown
+```python mate
+import math
+ball = self.add_element(Circle(0.5, pos=(-5, 0)))
+self.pause()
+self.animate(ball, lambda el, t: el.shift((10 * t, 2 * math.sin(math.pi * t))), duration=2)
+```
+````
+
+A move or a fade costs nothing at build time. A change of shape, colour,
+rotation, scale or text draws one frame per 1/60 s of its duration: keep those
+short and few.
 
 ## 8. Drawings and Python
 
@@ -664,8 +712,9 @@ metrics alone and both copies measure the same.
 
 Each field has a setter (`set_fill_color("red")`, `set_stroke_width(0.04)`) that
 writes every descendant carrying the field; `propagate=False` writes the node
-alone. `set_color` writes fill and stroke together, and `set_opacity` writes
-`fill_opacity` by itself.
+alone. `set_color` writes fill and stroke together. `set_opacity` is the
+opacity of the whole element, multiplying `fill_opacity` and `stroke_opacity`;
+it is a setter and a span or `> modify` property, not a constructor keyword.
 
 A gradient goes anywhere a colour does. Stops are palette names or hex, each
 optionally paired with a position:
@@ -1503,7 +1552,7 @@ These are the ones to check by reading the file and the rendered pages.
 - **A `code.theme` role outside the seven is ignored** (`keyword`, `string`,
   `comment`, `number`, `function`, `builtin`, `decorator`). It spells nothing
   on the page.
-- **`> modify` and `> mask image` apply from the reveal step of the call
+- **`> modify`, `> animate` and `> mask image` apply from the reveal step of the call
   onward**; placed before their `> pause`, they land a step early.
 - **A long title wraps and grows downward.** A title wraps at the width of the
   `title` region (14.6 cm by default, or what `title.max_width` sets), and every
@@ -1524,6 +1573,9 @@ These are the ones to check by reading the file and the rendered pages.
 - **A `#>` directive property no loaded template declares raises**, listing
   the declared ones. The DIRECTIVES block of `mate --info` is that list.
 - **`> alt` outside a `markdown alternate` body raises.**
+- **`> modify` or `> animate` on an element already replaced raises.** After a
+  `markdown overwrite` or once the next `> alt` variant shows, edit what
+  replaced it.
 - **`pos` or `anchor` without `floating=True` raises.**
 - **Ids are cleared at every new slide.** Reusing a key on the next slide is
   fine; targeting an element on a previous slide raises.
