@@ -129,11 +129,20 @@ class Slide:
         and an element marked in :attr:`replaced` at step ``j`` is dropped,
         stand-ins included, from every step ``k >= j``.
 
-        ``hidden_ids`` are the ``id()`` of nodes registered in :attr:`reveals`
-        whose reveal step has not yet arrived (``r > k``); the renderer keeps
-        them in the layout and draws them hidden, holding a ``||`` tail's space
-        before it appears.
+        ``hidden_ids`` are the ``id()`` of the nodes registered in
+        :attr:`reveals` whose reveal step has not yet arrived (``r > k``), and
+        of every node below them; the renderer keeps them in the layout and
+        draws them hidden, holding a ``||`` tail's space before it appears.
         """
+        reveal_subtrees: list[tuple[int, list[int]]] = []
+        for r, el in self.reveals:
+            ids: list[int] = []
+            stack = [el]
+            while stack:
+                node = stack.pop()
+                ids.append(id(node))
+                stack.extend(node.children)
+            reveal_subtrees.append((r, ids))
         revealed: list[Element] = []
         for k, step in enumerate(self.steps):
             revealed = revealed + step
@@ -149,5 +158,5 @@ class Slide:
                     el = stand_in[id(el)]
                 if id(el) not in dropped:
                     roots.append(el)
-            hidden = {id(el) for r, el in self.reveals if r > k}
+            hidden = {node_id for r, ids in reveal_subtrees if r > k for node_id in ids}
             yield roots, hidden
