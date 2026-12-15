@@ -81,9 +81,7 @@ class Presentation(PresentationTemplateBase):
 
         The template's :meth:`on_slide_start` runs once the slide is the
         current one, numbered, with the active region and the region anchors
-        reset. The template's :meth:`background` element, when any, is then
-        added first and takes a ``z_order`` of ``-inf``, behind everything,
-        unless it carries one of its own. ``counted`` says whether the slide takes
+        reset. ``counted`` says whether the slide takes
         a number: ``None`` (default) counts every slide but a cover
         (``is_cover``). A counted slide advances ``slide_counter`` and takes
         its value as ``number``; :meth:`adjust_slide_count` moves the counter
@@ -103,11 +101,6 @@ class Presentation(PresentationTemplateBase):
             extra={"markup": True, "highlighter": None},
         )
         self._run_template_hook("on_slide_start")
-        background = self.background()
-        if background is not None:
-            if background.get_z_order() is None:
-                background.set_z_order(float("-inf"))
-            slide.background = slide.add(background)
         return slide
 
     def adjust_slide_count(self, delta: int) -> None:
@@ -134,7 +127,11 @@ class Presentation(PresentationTemplateBase):
     def end_slide(self) -> None:
         """Arrange every region, seal the slide into snapshots, then clear regions.
 
-        A counted slide gets its footer first, on the first reveal step, with
+        The template's :meth:`background` element, when any, becomes the
+        first root of the first reveal step, built from the state the slide's
+        own commands left; it takes a ``z_order`` of ``-inf``, behind
+        everything, unless it carries one of its own. A counted slide then
+        gets its footer, on the first reveal step, with
         the number that stands once the slide's own commands have run. The
         regions are arranged once over the slide's full content, so every
         position is baked before any page is rendered, and the template's
@@ -146,6 +143,12 @@ class Presentation(PresentationTemplateBase):
         """
         slide = self.current_slide
         number = self.slides.index(slide) + 1
+        background = self.background()
+        if background is not None:
+            if background.get_z_order() is None:
+                background.set_z_order(float("-inf"))
+            slide.steps[0].insert(0, background)
+            slide.background = background
         if config.get("footer.show") and slide.counted:
             footer = self.add_footer(show_total=config.get("footer.show_total"))
             slide.steps[0].append(footer)

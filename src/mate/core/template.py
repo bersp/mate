@@ -338,11 +338,14 @@ class PresentationTemplateBase:
         """Return the slide background element, or ``None`` for no background.
 
         A subclass overrides this to return a positioned ``Element`` (e.g. a
-        full-slide ``Rectangle``). It is added first on every slide and appears
-        on every page. Its ``z_order`` defaults to ``-inf``, behind all other
-        content; a ``z_order`` of its own sorts it among the slide's elements.
-        The same element may be returned for several slides: a slide root
-        takes no parent, and each slide draws it.
+        full-slide ``Rectangle``). It is called when the slide closes, before
+        the regions are arranged: the state a command of the slide set is
+        there to read. The element becomes the first root of the slide's
+        first reveal step and appears on every page. Its ``z_order`` defaults
+        to ``-inf``, behind all other content; a ``z_order`` of its own sorts
+        it among the slide's elements. The same element may be returned for
+        several slides: a slide root takes no parent, and each slide draws
+        it.
         """
         return None
 
