@@ -677,13 +677,16 @@ def _line_markup(el: Line) -> str:
     The endpoints are normalized to the bbox's top-left in Typst's
     y-down local frame, so the segment draws inside its own bounding
     box and ``measure(...)`` returns ``(|dx|, |dy|)`` — matching the
-    element's intrinsic width/height.
+    element's intrinsic width/height. A line with no stroke is an empty
+    ``#box`` of that size: Typst's ``#line`` takes no ``stroke: none``.
     """
     sx, sy = el.start.x, el.start.y
     ex, ey = el.end.x, el.end.y
     left = min(sx, ex)
     top = max(sy, ey)
     stroke = _typst_stroke(el)
+    if stroke == "none":
+        return f"#box(width: {abs(ex - sx)}cm, height: {abs(ey - sy)}cm)"
     return (
         f"#line(start: ({sx - left}cm, {top - sy}cm), "
         f"end: ({ex - left}cm, {top - ey}cm), stroke: {stroke})"
