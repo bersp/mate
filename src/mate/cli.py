@@ -198,16 +198,19 @@ def _print_info(source_path: Path | None) -> None:
     )
 
     presentation_class = type(presentation)
-    commands = sorted(
-        name
-        for name in dir(presentation_class)
-        if not name.startswith("_")
-        and callable(getattr(presentation_class, name, None))
-    )
-    from_templates = [name for name in commands if not hasattr(Presentation, name)]
+    # A command is listed as a deck line writes it, its words apart.
+    commands = presentation_class._declared_commands()
+    base_commands = Presentation._declared_commands()
+    from_templates = [
+        name.replace("_", " ") for name in commands if name not in base_commands
+    ]
+    width = max(len(name) for name in commands)
     _print_section(
         "COMMANDS",
-        _wrapped(commands)
+        [
+            f"{name.replace('_', ' '):<{width}}  {description}"
+            for name, description in commands.items()
+        ]
         + [f"added by the loaded templates: {', '.join(from_templates) or 'none'}"],
     )
 

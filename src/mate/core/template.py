@@ -211,6 +211,34 @@ class PresentationTemplateBase:
         "logos": "image files for the cover, one path or a list of them",
     }
 
+    # The methods a ``> name : args`` deck line can call, each with a one-line
+    # description. A template declares the ones it adds; ``mate --info`` lists
+    # the declarations of the whole template stack.
+    commands: dict[str, str] = {
+        "add": "add an element, floating or stacked in a region",
+        "add_element": "the long form of 'add'",
+        "add_text": "add a text with the options of a Text",
+        "add_image": "add an image, sized against its region",
+        "add_video": "add a video, sized against its region",
+        "add_mate_figure": "embed the drawing of a figure file",
+        "add_table": "add a table from a list of rows",
+        "vspace": "add vertical space, in cm",
+        "add_vspace": "the long form of 'vspace'",
+        "grid": "split a region into named cells",
+        "create_grid": "the long form of 'grid'",
+        "region": "make a region the active one",
+        "set_active_region": "the long form of 'region'",
+        "pause": "open a reveal step: what follows shows on a later page",
+        "modify": "change properties of an element from this reveal step on",
+        "animate": "a 'modify' whose change plays",
+        "reveal": "show the elements of an id from this reveal step on",
+        "hide": "hide the elements of an id from this reveal step on",
+        "mask_image": "show a window of an image from this reveal step on",
+        "unmask_image": "show a masked image whole again",
+        "draw_layout": "outline the regions of the layout, for debugging",
+        "adjust_slide_count": "add a delta to the slide counter",
+    }
+
     # --- Internals ----------------------------------------------------------
     def __init__(self) -> None:
         self.bullet_symbols: dict[str, BulletSymbolBuilder] = dict(
@@ -764,8 +792,9 @@ class PresentationTemplateBase:
         bound method in scope, so it may carry positional and keyword
         arguments (``grid``, ``add_vspace``, ...). ``> alt`` is a variant
         separator reserved for ``markdown alternate`` bodies; reaching it here
-        means it was used outside one. An unknown ``name`` raises
-        :class:`ValueError` naming the offending blockquote method.
+        means it was used outside one. A ``name`` no class of the template
+        stack declares in its ``commands`` raises :class:`ValueError` naming
+        it and listing the declared ones.
         """
         if name == "alt":
             raise ValueError(
@@ -773,15 +802,21 @@ class PresentationTemplateBase:
                 "'markdown alternate' block"
             )
         command = f"> {name.replace('_', ' ')}"
-        method = getattr(self, name, None)
-        if method is None:
+        declared = self._declared_commands()
+        if name not in declared:
+            loaded = ", ".join(config.templates) or "none"
             hint = (
-                ". A paragraph on the line right below a blockquote joins it: "
-                "leave a blank line between them"
+                " A paragraph on the line right below a blockquote joins it: "
+                "leave a blank line between them."
                 if len(name.split("_")) > 3
                 else ""
             )
-            raise ValueError(f"unknown blockquote method '{command}'{hint}")
+            raise ValueError(
+                f"'{command}' is not a command of the loaded templates (loaded "
+                f"templates: {loaded}). Declared commands: "
+                f"{', '.join(key.replace('_', ' ') for key in declared)}.{hint}"
+            )
+        method = getattr(self, name)
         try:
             eval_call(args, method)
         except TypeError as exc:
@@ -794,6 +829,15 @@ class PresentationTemplateBase:
                 "and scale are applied after construction, as a span property, "
                 "a '> modify' property or a method call."
             ) from None
+
+    @classmethod
+    def _declared_commands(cls) -> dict[str, str]:
+        """Return the ``commands`` of every class in the MRO, merged base-ward
+        first: an earlier-listed template's description stands."""
+        declared: dict[str, str] = {}
+        for klass in reversed(cls.__mro__):
+            declared.update(klass.__dict__.get("commands", {}))
+        return declared
 
     @classmethod
     def _declared_directive_properties(cls) -> dict[str, str]:
