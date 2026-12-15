@@ -611,6 +611,8 @@ written after the fence lands in the last variant's step.
 
 ### Animations
 
+**Write a deck with no animations unless the user asks for them.**
+
 `> animate` is a `> modify` whose change plays in the HTML output. Every other
 output draws the end state, exactly as `> modify` leaves it.
 
