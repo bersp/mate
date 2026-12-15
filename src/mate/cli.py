@@ -12,14 +12,24 @@ import sys
 import textwrap
 import threading
 import time
+import traceback
 from importlib.metadata import distribution
 from pathlib import Path
 
 from . import Presentation, __all__ as api_names, config
 from .backends.typst import _available_font_families
+from .backends.typst.markup import TypstError
 from .core.authoring import eval_call
+from .core.template import python_block_line
 from .log import logger
-from .parser import FrontMatter, MethodCall, ParsedDocument, ParsedSlide, parse_markdown
+from .parser import (
+    FrontMatter,
+    MethodCall,
+    ParsedDocument,
+    ParsedSlide,
+    inlines_to_markdown,
+    parse_markdown,
+)
 from .templates import built_in_templates
 
 _LLM_DOCS = Path(__file__).resolve().parent / "docs" / "llm_docs.md"
@@ -315,6 +325,41 @@ def _update_notice() -> str | None:
     )
 
 
+def _is_deck_error(exc: Exception) -> bool:
+    """Return whether ``exc`` reports a mistake in the deck: an error mate
+    raises for authored input, or any exception raised by the code of a
+    ``python mate`` block itself."""
+    if isinstance(exc, (ValueError, TypstError)):
+        return True
+    frames = traceback.extract_tb(exc.__traceback__)
+    return bool(frames) and python_block_line(frames[-1]) is not None
+
+
+def _deck_error_report(
+    exc: Exception, source_path: Path, slide: ParsedSlide | None, number: int | None
+) -> str:
+    """Return the line that reports ``exc``: ``<file>:<line>: slide <n>
+    (<title>): <message>``.
+
+    The line is the one the exception carries as ``deck_line``, or the line
+    of the title of ``slide``, the slide being built, numbered ``number``. An
+    exception other than a :class:`ValueError` has its type before its
+    message.
+    """
+    where = source_path.name
+    line = getattr(exc, "deck_line", None) or (slide.line if slide else None)
+    if line is not None:
+        where += f":{line}"
+    if slide is not None:
+        where += f": slide {number}"
+        if slide.title is not None:
+            where += f" ({inlines_to_markdown(slide.title)})"
+    message = str(exc)
+    if not isinstance(exc, (ValueError, TypstError)):
+        message = f"{type(exc).__name__}: {message}"
+    return f"{where}: {message}"
+
+
 def main() -> None:
     """Parse the command line and write the deck's slides to a PDF."""
     args = _parse_args()
@@ -325,43 +370,47 @@ def main() -> None:
         _print_info(args.source)
         return
     source_path = args.source
-    doc = load_deck(source_path)
-    if args.figure is not None:
-        _run_figure(args.figure, doc.frontmatter)
-        return
-    update_notice = _update_notice()
-    pres = Presentation(
-        str(source_path.with_suffix("")),
-        total_slides=_declared_slide_total(doc),
-        frontmatter=doc.frontmatter,
-    )
-    # After the front matter, which the flag overrides.
-    if args.warn:
-        _enable_warnings()
-    for item in doc.items:
-        if isinstance(item, ParsedSlide):
-            pres.new_slide()
-            try:
+    # The slide being built, for the report of an error in it.
+    slide: ParsedSlide | None = None
+    try:
+        doc = load_deck(source_path)
+        if args.figure is not None:
+            _run_figure(args.figure, doc.frontmatter)
+            return
+        update_notice = _update_notice()
+        pres = Presentation(
+            str(source_path.with_suffix("")),
+            total_slides=_declared_slide_total(doc),
+            frontmatter=doc.frontmatter,
+        )
+        # After the front matter, which the flag overrides.
+        if args.warn:
+            _enable_warnings()
+        for item in doc.items:
+            if isinstance(item, ParsedSlide):
+                slide = item
+                pres.new_slide()
                 pres.add_parsed_slide(item)
                 pres.end_slide()
-            except Exception:
-                title = pres.current_slide.title
-                logger.error(
-                    f"Slide {len(pres.slides)}"
-                    + (f" ({title})" if title else "")
-                    + " failed",
-                    extra={"markup": False, "highlighter": None},
-                )
-                raise
+                slide = None
+            else:
+                pres.run_directive(item)
+        out_dir = args.out if args.out is not None else source_path.parent
+        if args.png:
+            name = f"{source_path.stem}-{{n}}.png"
+        elif args.html:
+            name = f"{source_path.stem}.html"
         else:
-            pres.run_directive(item)
-    out_dir = args.out if args.out is not None else source_path.parent
-    if args.png:
-        name = f"{source_path.stem}-{{n}}.png"
-    elif args.html:
-        name = f"{source_path.stem}.html"
-    else:
-        name = f"{source_path.stem}.pdf"
-    pres.write(out_dir / name)
+            name = f"{source_path.stem}.pdf"
+        pres.write(out_dir / name)
+    except Exception as exc:
+        if not _is_deck_error(exc):
+            raise
+        number = len(pres.slides) if slide is not None else None
+        logger.error(
+            _deck_error_report(exc, source_path, slide, number),
+            extra={"markup": False, "highlighter": None},
+        )
+        sys.exit(1)
     if update_notice is not None:
         logger.info(update_notice, extra={"markup": True, "highlighter": None})

@@ -74,7 +74,8 @@ def _tokenize(text: str) -> SyntaxTreeNode:
 def parse_markdown(source: str) -> ParsedDocument:
     """Parse ``source`` into a :class:`ParsedDocument` stream of directives and slides."""
     frontmatter, body = _split_frontmatter(source)
-    body = _separate_math_blocks(body)
+    first_line = source.count("\n", 0, len(source) - len(body)) + 1
+    body, lines = _separate_math_blocks(body, first_line)
     tree = _tokenize(body)
 
     doc = ParsedDocument(frontmatter=frontmatter)
@@ -96,7 +97,7 @@ def parse_markdown(source: str) -> ParsedDocument:
         pending_directive = None
 
         if node.type == "heading" and node.tag == "h1":
-            current = ParsedSlide(title=_inlines_of(node))
+            current = ParsedSlide(lines[node.map[0]], title=_inlines_of(node))
             doc.items.append(current)
             continue
 
@@ -116,9 +117,9 @@ def parse_markdown(source: str) -> ParsedDocument:
             continue
 
         if node.type == "blockquote":
-            current.blocks.extend(_fold_blockquote(node))
+            current.blocks.extend(_fold_blockquote(node, lines))
         else:
-            current.blocks.append(_fold_block(node))
+            current.blocks.append(_fold_block(node, lines))
 
     return doc
 
@@ -188,33 +189,34 @@ def _split_frontmatter(source: str) -> tuple[FrontMatter, str]:
     return _build_frontmatter(data), source[match.end() :]
 
 
-def _separate_math_blocks(source: str) -> str:
+def _separate_math_blocks(source: str, first_line: int) -> tuple[str, list[int]]:
     """Surround a lone ``$$`` delimiter line with blank lines so the display
     equation parses as its own block. Lines inside fenced code blocks (```` ``` ````
     or ``~~~``) are left untouched.
+
+    Returns the text and, for each of its lines, the line of the deck file it
+    comes from, ``first_line`` being the one ``source`` opens on.
     """
     out: list[str] = []
+    lines: list[int] = []
     in_code = False
     in_math = False
-    for line in source.split("\n"):
+    for number, line in enumerate(source.split("\n"), first_line):
         stripped = line.strip()
         if not in_math and (stripped.startswith("```") or stripped.startswith("~~~")):
             in_code = not in_code
-            out.append(line)
-        elif in_code:
-            out.append(line)
-        elif stripped == "$$":
-            if not in_math:
-                if out and out[-1].strip() != "":
-                    out.append("")
-                out.append(line)
-            else:
-                out.append(line)
+        elif not in_code and stripped == "$$":
+            if not in_math and out and out[-1].strip() != "":
                 out.append("")
+                lines.append(number)
             in_math = not in_math
-        else:
-            out.append(line)
-    return "\n".join(out)
+            if not in_math:
+                out += [line, ""]
+                lines += [number, number]
+                continue
+        out.append(line)
+        lines.append(number)
+    return "\n".join(out), lines
 
 
 def _build_frontmatter(data: dict) -> FrontMatter:
@@ -282,50 +284,55 @@ def _frontmatter_section(
     return value
 
 
-def _fold_block(node: SyntaxTreeNode) -> Block:
+def _fold_block(node: SyntaxTreeNode, lines: list[int]) -> Block:
+    """Fold a block node; ``lines`` holds the deck line of each line of the
+    text it was tokenized from."""
+    line = lines[node.map[0]]
     match node.type:
         case "paragraph":
-            return Paragraph(_inlines_of(node))
+            return Paragraph(_inlines_of(node), line)
         case "heading":
-            return Heading(int(node.tag[1:]), _inlines_of(node))
+            return Heading(int(node.tag[1:]), _inlines_of(node), line)
         case "bullet_list":
-            return BulletList([_fold_list_item(c) for c in node.children])
+            return BulletList([_fold_list_item(c, lines) for c in node.children], line)
         case "ordered_list":
             start = int(node.attrs.get("start", 1))
-            return OrderedList(start, [_fold_list_item(c) for c in node.children])
+            return OrderedList(
+                start, [_fold_list_item(c, lines) for c in node.children], line
+            )
         case "math_block":
-            return MathBlock(node.content.strip())
+            return MathBlock(node.content.strip(), line)
         case "fence":
             lang, _, rest = node.info.partition(" ")
             name, _, args = rest.partition(":")
             if lang.strip() == "python" and name.strip() == "mate":
-                return PythonBlock(node.content)
+                return PythonBlock(node.content, line)
             if lang.strip() == "markdown":
                 return FencedBlock(
-                    name.strip().replace(" ", "_"), args.strip(), _fold_body(node.content)
+                    name.strip().replace(" ", "_"),
+                    args.strip(),
+                    _fold_body(node.content, line + 1),
+                    line,
                 )
             language, _, options = node.info.partition(":")
-            return CodeBlock(language.strip(), options.strip(), node.content)
+            return CodeBlock(language.strip(), options.strip(), node.content, line)
     raise _unsupported(node.type)
 
 
-def _fold_blocks(nodes: list[SyntaxTreeNode]) -> list[Block]:
-    """Fold a sequence of block nodes, expanding blockquotes to method calls."""
+def _fold_body(text: str, first_line: int) -> list[Block]:
+    """Parse a Markdown ``text`` body (no slide title) into a list of blocks,
+    ``first_line`` being the line of the deck file it opens on."""
+    text, lines = _separate_math_blocks(text, first_line)
     blocks: list[Block] = []
-    for node in nodes:
+    for node in _tokenize(text).children:
         if node.type == "blockquote":
-            blocks.extend(_fold_blockquote(node))
+            blocks.extend(_fold_blockquote(node, lines))
         else:
-            blocks.append(_fold_block(node))
+            blocks.append(_fold_block(node, lines))
     return blocks
 
 
-def _fold_body(text: str) -> list[Block]:
-    """Parse a Markdown ``text`` body (no slide title) into a list of blocks."""
-    return _fold_blocks(_tokenize(_separate_math_blocks(text)).children)
-
-
-def _fold_blockquote(node: SyntaxTreeNode) -> list[MethodCall]:
+def _fold_blockquote(node: SyntaxTreeNode, lines: list[int]) -> list[MethodCall]:
     """Fold a blockquote into one :class:`MethodCall` per line.
 
     Each line is ``method name : args``, or just ``method name`` for a call
@@ -334,10 +341,19 @@ def _fold_blockquote(node: SyntaxTreeNode) -> list[MethodCall]:
     is kept verbatim apart from stripping, and is empty when the line has no
     ``:``.
     """
+    _blockquote_lines(node, "'method name : args' command")
     calls: list[MethodCall] = []
-    for line in _blockquote_lines(node, "'method name : args' command"):
-        name_part, _, args_part = line.partition(":")
-        calls.append(MethodCall(name_part.strip().replace(" ", "_"), args_part.strip()))
+    for paragraph in node.children:
+        text_lines = paragraph.children[0].content.split("\n")
+        for number, line in enumerate(text_lines, paragraph.map[0]):
+            if not line.strip():
+                continue
+            name_part, _, args_part = line.partition(":")
+            calls.append(
+                MethodCall(
+                    name_part.strip().replace(" ", "_"), args_part.strip(), lines[number]
+                )
+            )
     return calls
 
 
@@ -363,7 +379,7 @@ def _blockquote_lines(node: SyntaxTreeNode, line_form: str) -> list[str]:
     ]
 
 
-def _fold_list_item(node: SyntaxTreeNode) -> ListItem:
+def _fold_list_item(node: SyntaxTreeNode, lines: list[int]) -> ListItem:
     """Fold a list item into a :class:`ListItem` whose first block is its text.
 
     An item whose first block is not a text paragraph raises
@@ -398,9 +414,9 @@ def _fold_list_item(node: SyntaxTreeNode) -> ListItem:
     blocks: list[Block] = []
     for child in node.children:
         if child.type == "blockquote":
-            blocks.extend(_fold_blockquote(child))
+            blocks.extend(_fold_blockquote(child, lines))
         else:
-            blocks.append(_fold_block(child))
+            blocks.append(_fold_block(child, lines))
     return ListItem(blocks)
 
 

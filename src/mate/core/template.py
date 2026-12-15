@@ -22,7 +22,6 @@ from ..elements.shapes import Circle, Ellipse, Line, Rectangle
 from ..elements.spacing import VSpace
 from ..elements.text import Text
 from ..elements.video import Video
-from ..log import logger
 from ..parser.ir import (
     Block,
     BulletList,
@@ -153,6 +152,19 @@ _BUILTIN_BULLET_SYMBOLS: dict[str, BulletSymbolBuilder] = {
 }
 
 
+# The file name a ``python mate`` block is compiled under, ending with the
+# line of the deck file the block opens on.
+_PYTHON_BLOCK_NAME = "<python mate block, line "
+
+
+def python_block_line(frame: traceback.FrameSummary) -> int | None:
+    """Return the line of the deck file a traceback ``frame`` runs, or
+    ``None`` for a frame outside the code of a ``python mate`` block."""
+    if not frame.filename.startswith(_PYTHON_BLOCK_NAME):
+        return None
+    return int(frame.filename[len(_PYTHON_BLOCK_NAME) : -1]) + frame.lineno
+
+
 class PresentationTemplateBase:
     """Base for presentation templates: the layout, content methods, and reveal
     machinery a concrete ``PresentationTemplate`` subclass builds on."""
@@ -183,10 +195,13 @@ class PresentationTemplateBase:
         self._alternates: list[tuple[VSpace, list[list[Element]], float]] = []
         self._alternate_slots: list[tuple[str, Region, list[Element]]] = []
         # Each deferred edit: its targets, its update, its reveal step, its
-        # timing when it animates, and the call as an error message names it.
+        # timing when it animates, the call as an error message names it, and
+        # the line of the deck file it comes from, when a block made it.
         self._modifies: list[
-            tuple[list[Element], Update, int, AnimationTiming | None, str]
+            tuple[list[Element], Update, int, AnimationTiming | None, str, int | None]
         ] = []
+        # The line of the deck file the block being built opens on.
+        self._block_line: int | None = None
         self._python_namespace: dict | None = None
 
         self._run_template_hook("setup")
@@ -373,8 +388,20 @@ class PresentationTemplateBase:
 
         Drives both top-level slide content and the blocks of a list item, so
         a list item carries the full block vocabulary (paragraphs, math, method
-        calls, nested lists).
+        calls, nested lists). An exception leaves with ``deck_line`` set to
+        the line of the deck file it comes from: the line the innermost block
+        opens on, or the failing line of a ``python mate`` block.
         """
+        self._block_line = block.line
+        try:
+            self._dispatch(block)
+        except Exception as exc:
+            if not hasattr(exc, "deck_line"):
+                exc.deck_line = block.line
+            raise
+
+    def _dispatch(self, block: Block) -> None:
+        """Call the ``add_*`` handler matching ``block``."""
         match block:
             case Paragraph(inlines):
                 self.add_paragraph(inlines_to_markdown(inlines))
@@ -397,7 +424,7 @@ class PresentationTemplateBase:
                     )
                 method(blocks, args)
             case PythonBlock(source):
-                self._run_python(source)
+                self._run_python(source, block.line)
             case CodeBlock(language, options, source):
                 self.add_code(source, language=language, options=options)
 
@@ -635,33 +662,30 @@ class PresentationTemplateBase:
             region = self._fragment_region
         return self.layout.get(region)
 
-    def _run_python(self, source: str) -> None:
+    def _run_python(self, source: str, line: int) -> None:
         """Run a ``python mate`` block's ``source`` in the deck's namespace.
 
         The namespace exposes the public ``mate`` API plus ``self`` (this
         presentation) and persists across blocks; definitions and imports from
-        one block are visible to later ones. A syntax error raises naming the
-        block, and a runtime exception is logged with the line of the block
-        it comes from before it propagates.
+        one block are visible to later ones. ``line`` is the line of the deck
+        file the block opens on. A syntax error raises naming the block, and
+        every exception leaves with ``deck_line`` set to the innermost line
+        of a ``python mate`` block it passes through.
         """
-        name = "<python mate block>"
         try:
-            code = compile(source, name, "exec")
+            code = compile(source, f"{_PYTHON_BLOCK_NAME}{line}>", "exec")
         except SyntaxError as exc:
-            raise ValueError(f"syntax error in a 'python mate' block: {exc}") from None
+            error = ValueError(f"syntax error in a 'python mate' block: {exc.msg}")
+            error.deck_line = line + (exc.lineno or 0)
+            raise error from None
         try:
             exec(code, self._python_ns())
         except Exception as exc:
-            lines = [
-                frame.lineno
+            exc.deck_line = [
+                deck_line
                 for frame in traceback.extract_tb(exc.__traceback__)
-                if frame.filename == name
-            ]
-            logger.error(
-                f"'python mate' block, line {lines[0]}: "
-                f"{source.splitlines()[lines[0] - 1].strip()}",
-                extra={"markup": False, "highlighter": None},
-            )
+                if (deck_line := python_block_line(frame)) is not None
+            ][-1]
             raise
 
     def _python_ns(self) -> dict:
@@ -1449,7 +1473,9 @@ class PresentationTemplateBase:
                 el.apply_prop(name, value)
 
         step = len(self.current_slide.steps) - 1
-        self._modifies.append((targets, update, step, None, f"modify: {target!r}"))
+        self._modifies.append(
+            (targets, update, step, None, f"modify: {target!r}", self._block_line)
+        )
 
     def animate(
         self,
@@ -1524,7 +1550,9 @@ class PresentationTemplateBase:
             resolve_easing(config.get("animation.easing") if easing is None else easing),
         )
         step = len(self.current_slide.steps) - 1
-        self._modifies.append((targets, update, step, timing, f"animate: {target!r}"))
+        self._modifies.append(
+            (targets, update, step, timing, f"animate: {target!r}", self._block_line)
+        )
 
     def reveal(self, *ids: IDKey) -> None:
         """Show every element registered under each of ``ids``, from this reveal
@@ -1566,7 +1594,7 @@ class PresentationTemplateBase:
         replaced_at: dict[int, int] = {}
         for replaced_step, el in [*slide.replaced, *(entry[:2] for entry in slide.stand_ins)]:
             replaced_at[id(el)] = min(replaced_step, replaced_at.get(id(el), replaced_step))
-        for targets, update, step, timing, call in self._modifies:
+        for targets, update, step, timing, call, line in self._modifies:
             if timing is not None:
                 durations[step] = max(durations.get(step, 0.0), timing.end)
             members_by_root: dict[int, list[Element]] = {}
@@ -1575,10 +1603,13 @@ class PresentationTemplateBase:
                 while root.parent is not None:
                     root = root.parent
                 if replaced_at.get(id(root), step + 1) <= step:
-                    raise ValueError(
+                    error = ValueError(
                         f"{call} is replaced by an overwrite or an alternate "
                         f"at this step or an earlier one; edit what replaces it"
                     )
+                    if line is not None:
+                        error.deck_line = line
+                    raise error
                 members_by_root.setdefault(id(root), []).append(el)
                 buckets.setdefault(id(root), (root, []))
             for root_id, members in members_by_root.items():

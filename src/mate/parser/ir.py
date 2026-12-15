@@ -72,11 +72,15 @@ Inline = TextRun | Bold | Italic | Code | Math | LineBreak | Pause
 
 
 # --- Block tokens -----------------------------------------------------------
+#
+# Every block carries ``line``: the line of the deck file it opens on, counted
+# from 1.
 
 
 @dataclass
 class Paragraph:
     inlines: list[Inline]
+    line: int
 
 
 @dataclass
@@ -86,6 +90,7 @@ class Heading:
 
     level: int
     inlines: list[Inline]
+    line: int
 
 
 @dataclass
@@ -96,12 +101,14 @@ class ListItem:
 @dataclass
 class BulletList:
     items: list[ListItem]
+    line: int
 
 
 @dataclass
 class OrderedList:
     start: int
     items: list[ListItem]
+    line: int
 
 
 @dataclass
@@ -110,6 +117,7 @@ class MathBlock:
     (surrounding whitespace trimmed)."""
 
     raw: str
+    line: int
 
 
 @dataclass
@@ -126,6 +134,7 @@ class MethodCall:
 
     name: str
     args: str
+    line: int
 
 
 @dataclass
@@ -140,14 +149,17 @@ class FencedBlock:
     name: str
     args: str
     blocks: list[Block]
+    line: int
 
 
 @dataclass
 class PythonBlock:
     """A ``python mate`` fenced block: its ``source`` is run as Python in the
-    deck's shared namespace when the slide is built."""
+    deck's shared namespace when the slide is built. Its first line of code
+    is line ``line + 1`` of the deck file."""
 
     source: str
+    line: int
 
 
 @dataclass
@@ -163,6 +175,7 @@ class CodeBlock:
     language: str
     options: str
     source: str
+    line: int
 
 
 Block = (
@@ -183,6 +196,10 @@ Block = (
 
 @dataclass
 class ParsedSlide:
+    """A slide: ``line`` is the line of the deck file its title opens on,
+    counted from 1."""
+
+    line: int
     title: list[Inline] | None = None
     subtitle: list[Inline] | None = None
     blocks: list[Block] = field(default_factory=list)

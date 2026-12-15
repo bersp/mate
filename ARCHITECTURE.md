@@ -14,7 +14,7 @@ A Python-driven presentation tool.
 ```
 mate/
 ├── __init__.py        # public re-exports
-├── cli.py             # `mate <deck.md> [--warn] [--png | --html] [--out DIR] [--figure FILE]` / `mate --info` / `mate --llm-docs` / `mate --version` entry point; a build writes `<deck>.pdf`, one `<deck>-<n>.png` per page with `--png`, or `<deck>.html` with `--html`, and logs a notice when the daily PyPI check (cached under ~/.cache/mate) found a newer release
+├── cli.py             # `mate <deck.md> [--warn] [--png | --html] [--out DIR] [--figure FILE]` / `mate --info` / `mate --llm-docs` / `mate --version` entry point; a build writes `<deck>.pdf`, one `<deck>-<n>.png` per page with `--png`, or `<deck>.html` with `--html`, and logs a notice when the daily PyPI check (cached under ~/.cache/mate) found a newer release. A mistake in the deck (a `ValueError`, a `TypstError`, or any exception raised in the code of a `python mate` block) is logged as `<deck>:<line>: slide <n> (<title>): <message>` and exits with status 1; any other exception keeps its traceback
 ├── config.py          # process-global `config` singleton (slide size, color palette)
 ├── log.py             # process-global `mate` logger
 ├── cache.py           # `CACHE_DIR`, the `.mate_cache/` directory of the files a build regenerates
@@ -41,7 +41,7 @@ mate/
 │   ├── spacing.py
 │   ├── text.py
 │   └── video.py
-├── parser/            # Markdown → parsed document (front matter, directives, slides)
+├── parser/            # Markdown → parsed document (front matter, directives, slides); every block and slide carries the line of the deck file it opens on
 │   ├── ir.py
 │   ├── markdown.py
 │   ├── markup.py
