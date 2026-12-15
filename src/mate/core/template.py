@@ -748,18 +748,24 @@ class PresentationTemplateBase:
 
         A property no class of the template stack declares in its
         ``directive_properties`` raises :class:`ValueError` naming it and
-        listing the declared ones.
+        listing the declared ones. An exception leaves with ``deck_line`` set
+        to the line of the deck file the directive's marker opens on.
         """
-        declared = self._declared_directive_properties()
-        for key in directive.props:
-            if key not in declared:
-                loaded = ", ".join(config.templates) or "none"
-                raise ValueError(
-                    f"{key!r} is not a '#>' directive property of the loaded "
-                    f"templates (loaded templates: {loaded}). Declared "
-                    f"properties: {', '.join(declared)}."
-                )
-        self.on_directive(directive)
+        try:
+            declared = self._declared_directive_properties()
+            for key in directive.props:
+                if key not in declared:
+                    loaded = ", ".join(config.templates) or "none"
+                    raise ValueError(
+                        f"{key!r} is not a '#>' directive property of the loaded "
+                        f"templates (loaded templates: {loaded}). Declared "
+                        f"properties: {', '.join(declared)}."
+                    )
+            self.on_directive(directive)
+        except Exception as exc:
+            if not hasattr(exc, "deck_line"):
+                exc.deck_line = directive.line
+            raise
 
     # --- Content ------------------------------------------------------------
     def add_paragraph(self, text: str) -> Text:

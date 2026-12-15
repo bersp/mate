@@ -10,12 +10,13 @@ from dataclasses import dataclass, field
 class Directive:
     """An off-slide instruction placed between slides by a ``#>`` marker.
 
-    ``props`` maps each ``key: value`` line of the marker's blockquote to the
+    ``line`` is the line of the deck file the marker opens on. ``props`` maps each ``key: value`` line of the marker's blockquote to the
     value read as a Python literal; which keys are meaningful is up to the
     template that consumes the directive through ``on_directive``, and each
     template declares the ones it reads in its ``directive_properties``.
     """
 
+    line: int
     props: dict[str, object] = field(default_factory=dict)
 
     def get(self, key: str, default: object = None) -> object:

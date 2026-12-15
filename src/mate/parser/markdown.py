@@ -84,7 +84,7 @@ def parse_markdown(source: str) -> ParsedDocument:
 
     for node in tree.children:
         if _directive_marker(node):
-            pending_directive = Directive()
+            pending_directive = Directive(lines[node.map[0]])
             # The directive enters the stream at its marker position; a trailing
             # blockquote mutates this same object in place with its props.
             doc.items.append(pending_directive)
