@@ -44,7 +44,8 @@
   }
 
   // Play the animation of a page: each piece's group takes, per sample, an
-  // offset on top of its own transform, an opacity and its markup. The first
+  // offset on top of its own transform, an opacity and its markup, and a
+  // piece with a center also a rotation and a scale about it. The first
   // sample is drawn at once and the page's own drawing comes back at the end.
   function playAnimation(page) {
     const animation = animations.get(page);
@@ -60,8 +61,13 @@
     }
     const draw = (sample) => {
       for (const state of pieces) {
-        const [dx, dy, opacity, content] = state.piece.frames[sample];
-        state.group.setAttribute("transform", `${state.transform} translate(${dx} ${dy})`);
+        const [dx, dy, opacity, content, angle, scale] = state.piece.frames[sample];
+        const center = state.piece.center;
+        const moved = center === null
+          ? `translate(${dx} ${dy})`
+          : `translate(${dx + center[0]} ${dy + center[1]}) rotate(${angle}) scale(${scale}) `
+            + `translate(${-center[0]} ${-center[1]})`;
+        state.group.setAttribute("transform", `${moved} ${state.transform}`);
         state.group.style.opacity = opacity;
         if (content !== state.shown) {
           state.group.innerHTML = content < 0 ? state.content : state.piece.contents[content];

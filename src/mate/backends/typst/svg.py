@@ -50,12 +50,17 @@ class SvgAnimatedPiece(NamedTuple):
     ``frames`` holds, per sample, ``(dx, dy, opacity, content)``: the
     translation added to the group's own, in SVG user units, the group's
     opacity, and the index in ``contents`` of the markup the group holds, or
-    ``-1`` for the markup the page gives it.
+    ``-1`` for the markup the page gives it. A piece that turns or scales
+    holds ``(dx, dy, opacity, content, angle, scale)``: the rotation in
+    degrees clockwise and the scale factor it also takes, both about
+    ``center``, a point of the page in SVG user units that is ``None`` for
+    any other piece.
     """
 
     label: int
-    frames: list[tuple[float, float, float, int]]
+    frames: list[tuple[float, ...]]
     contents: list[str]
+    center: tuple[float, float] | None
 
 
 class SvgAnimation(NamedTuple):
@@ -169,7 +174,7 @@ def _svg_animated_piece(piece: AnimatedPiece, frames: list[str]) -> SvgAnimatedP
         for index in set(piece.frames) - {None}:
             groups[index] = _animation_group(frames[index], piece.label)
     last = None if piece.frames is None else groups[piece.frames[-1]]
-    rows: list[tuple[float, float, float, int]] = []
+    rows: list[tuple[float, ...]] = []
     for sample, opacity in enumerate(piece.opacities):
         group = None
         content = -1
@@ -184,8 +189,12 @@ def _svg_animated_piece(piece: AnimatedPiece, frames: list[str]) -> SvgAnimatedP
             dx = dy = 0.0
         else:
             dx, dy = group[0] - last[0], group[1] - last[1]
-        rows.append((round(dx, 3), round(dy, 3), round(opacity, 3), content))
-    return SvgAnimatedPiece(piece.label, rows, list(contents))
+        row = (round(dx, 3), round(dy, 3), round(opacity, 3), content)
+        if piece.angles is not None:
+            row += (round(-piece.angles[sample], 3) + 0.0, round(piece.scales[sample], 4))
+        rows.append(row)
+    center = None if piece.center is None else tuple(round(c, 3) for c in piece.center)
+    return SvgAnimatedPiece(piece.label, rows, list(contents), center)
 
 
 def _animation_group(page: str, label: int) -> tuple[float, float, str] | None:

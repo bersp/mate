@@ -244,8 +244,20 @@ class AnimatedPiece:
     opacities : list[float]
         The node's opacity at each sample; its frames are drawn without it.
     offsets : list[tuple[float, float]] or None
-        The node's displacement at each sample from where its page draws it,
-        in points, rightward and downward. ``None`` when the frames tell it.
+        The displacement of the node's centre at each sample from where its
+        page draws it, in points, rightward and downward. ``None`` when the
+        frames tell it.
+    angles : list[float] or None
+        The node's rotation about its centre at each sample from how its
+        page draws it, in degrees counterclockwise. ``None`` when its
+        rotation and scale are the same at every sample, or the frames tell
+        them.
+    scales : list[float] or None
+        The node's scale about its centre at each sample, as a factor of the
+        size its page draws it at. ``None`` where ``angles`` is.
+    center : tuple[float, float] or None
+        The node's centre where its page draws it, in points from the page's
+        top-left corner, rightward and downward. ``None`` where ``angles`` is.
     frames : list[int | None] or None
         For each sample, the index of the frame that draws the node, in
         :attr:`PageAnimation.frame_lines`; an entry is ``None`` where the
@@ -256,6 +268,9 @@ class AnimatedPiece:
     label: int
     opacities: list[float]
     offsets: list[tuple[float, float]] | None
+    angles: list[float] | None
+    scales: list[float] | None
+    center: tuple[float, float] | None
     frames: list[int | None] | None
 
 

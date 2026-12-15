@@ -117,15 +117,21 @@ def _animations_json(animations: list[SvgAnimation]) -> str:
 
     One object per animation: its ``page`` index, its ``duration`` in
     milliseconds and its ``pieces``, each with the ``label`` of its group, a
-    ``[dx, dy, opacity, content]`` row per sample in ``frames``, and the
-    markups those rows index in ``contents``.
+    ``[dx, dy, opacity, content]`` row per sample in ``frames``, the
+    markups those rows index in ``contents``, and the ``center`` a piece
+    whose rows end in ``angle, scale`` turns and scales about.
     """
     data = [
         {
             "page": animation.page,
             "duration": round(animation.duration * 1000),
             "pieces": [
-                {"label": piece.label, "frames": piece.frames, "contents": piece.contents}
+                {
+                    "label": piece.label,
+                    "frames": piece.frames,
+                    "contents": piece.contents,
+                    "center": piece.center,
+                }
                 for piece in animation.pieces
             ],
         }

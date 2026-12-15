@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from collections import Counter
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable
@@ -9,6 +10,8 @@ from typing import TYPE_CHECKING, Iterable
 import typst
 
 from ...core.animation import AnimatedPiece, AnimationSamples, PageAnimation
+from ...core.element import anchor_offsets
+from ...core.vec import Vec
 from ...elements.group import Group
 from ...elements.picture import Picture
 from ...elements.shapes import Curve
@@ -47,6 +50,37 @@ _POINTS_PER_CM = 72 / 2.54
 def _animation_label(label: int) -> str:
     """Return the Typst label that marks animated piece ``label``."""
     return f"<mate-animation-{label}>"
+
+
+def _body_centers(nodes: list[Element]) -> list[Vec]:
+    """Return the centre of each of ``nodes``, states of one placed node that
+    draw the same body at their own rotation and scale.
+
+    A state anchored at its centre is centred on its position. The others
+    are centred by the size of the box their rotated and scaled body fills,
+    worked out from the size of the body with neither, which is measured
+    once, on the last state.
+    """
+    if all(node._anchor == "center" for node in nodes):
+        return [node._pos for node in nodes]
+    probe = nodes[-1]
+    angle, scale_factor = probe.angle, probe.scale_factor
+    probe.angle, probe.scale_factor = 0.0, 1.0
+    probe._invalidate_tree()
+    _, _, width, height = probe.get_bbox()
+    probe.angle, probe.scale_factor = angle, scale_factor
+    probe._invalidate_tree()
+    centers = []
+    for node in nodes:
+        theta = math.radians(node.angle)
+        cos_t, sin_t = abs(math.cos(theta)), abs(math.sin(theta))
+        box_width = node.scale_factor * (width * cos_t + height * sin_t)
+        box_height = node.scale_factor * (width * sin_t + height * cos_t)
+        h_mul, v_mul = anchor_offsets(node._anchor)
+        centers.append(
+            node._pos - Vec((h_mul - 0.5) * box_width, (v_mul - 0.5) * box_height)
+        )
+    return centers
 
 
 def _factor_out_opacity(el: Element, opacity: float) -> None:
@@ -173,10 +207,10 @@ class TypstRenderer:
         samples becomes an :class:`~mate.core.animation.AnimatedPiece`, and
         its node in the final state is given a label for the
         :meth:`render_snapshots` call that follows. A node drawn with the
-        same body at every sample plays as offsets from the page's own
-        drawing, with one frame of the body when the page draws it at an
-        opacity other than 1. Any other node gets a frame per distinct
-        placement. A frame draws the body with the node's opacity divided
+        same body at every sample, its own rotation and scale aside, plays as
+        offsets, rotations and scales from the page's own drawing, with one
+        frame of the body when the page draws it at an opacity other than 1.
+        Any other node gets a frame per distinct placement. A frame draws the body with the node's opacity divided
         out; the opacity plays apart, per sample. A node the final state does
         not place is left out.
         """
@@ -206,7 +240,8 @@ class TypstRenderer:
         """Return the pieces of one sampled root, adding their frames to ``frame_lines``."""
         count = len(samples.samples)
         # Key of each placed node -> its (node, body, opacity) per sample,
-        # `None` where the sample does not place it.
+        # `None` where the sample does not place it. The body is the one the
+        # node draws with no rotation or scale of its own.
         states: dict[int, list[tuple[Element, str, float] | None]] = {}
         for index, (root, mapping) in enumerate(samples.samples):
             if root.placement != "fixed":
@@ -218,7 +253,10 @@ class TypstRenderer:
             for node, opacity in zip(nodes, opacities):
                 _factor_out_opacity(node, opacity)
             for node, opacity in zip(nodes, opacities):
+                angle, scale_factor = node.angle, node.scale_factor
+                node.angle, node.scale_factor = 0.0, 1.0
                 body = _placed_body(node, self._render_node)
+                node.angle, node.scale_factor = angle, scale_factor
                 states.setdefault(keys[id(node)], [None] * count)[index] = (
                     node,
                     body,
@@ -232,29 +270,42 @@ class TypstRenderer:
             last_node, last_body, last_opacity = last
             opacities = [0.0 if state is None else state[2] for state in piece_states]
             is_one_body = all(
-                state is not None
-                and state[1] == last_body
-                and state[0]._anchor == last_node._anchor
-                for state in piece_states
+                state is not None and state[1] == last_body for state in piece_states
             )
             label = self._animation_label_count
             offsets: list[tuple[float, float]] | None = None
+            angles: list[float] | None = None
+            scales: list[float] | None = None
+            center: tuple[float, float] | None = None
             frames: list[int | None] | None = None
 
             def frame(node: Element, body: str) -> int:
+                body = _wrap_transforms(node, body)
                 line = _place_line(node, f"#block[{body}]{_animation_label(label)}", canvas)
                 return frame_lines.setdefault(line, len(frame_lines))
 
             if is_one_body:
+                nodes = [state[0] for state in piece_states]
+                centers = _body_centers(nodes)
+                last_center = centers[-1]
                 offsets = [
                     (
-                        (state[0]._pos.x - last_node._pos.x) * _POINTS_PER_CM,
-                        (last_node._pos.y - state[0]._pos.y) * _POINTS_PER_CM,
+                        (point.x - last_center.x) * _POINTS_PER_CM,
+                        (last_center.y - point.y) * _POINTS_PER_CM,
                     )
-                    for state in piece_states
+                    for point in centers
                 ]
-                if len(set(offsets)) == 1 and len(set(opacities)) == 1:
+                turns = [(node.angle, node.scale_factor) for node in nodes]
+                is_still = len(set(turns)) == 1
+                if is_still and len(set(offsets)) == 1 and len(set(opacities)) == 1:
                     continue
+                if not is_still:
+                    angles = [angle - last_node.angle for angle, _ in turns]
+                    scales = [factor / last_node.scale_factor for _, factor in turns]
+                    center = (
+                        (last_center.x + canvas[0] / 2) * _POINTS_PER_CM,
+                        (canvas[1] / 2 - last_center.y) * _POINTS_PER_CM,
+                    )
                 if last_opacity != 1:
                     frames = [frame(last_node, last_body)] * count
             else:
@@ -264,7 +315,9 @@ class TypstRenderer:
                 ]
             self._animation_label_count += 1
             self._animation_labels[id(samples.final[key])] = label
-            pieces.append(AnimatedPiece(label, opacities, offsets, frames))
+            pieces.append(
+                AnimatedPiece(label, opacities, offsets, angles, scales, center, frames)
+            )
         return pieces
 
     def compile_document(
