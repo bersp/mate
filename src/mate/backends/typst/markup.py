@@ -380,7 +380,8 @@ def _transparentize(value: str, opacity: float) -> str:
 
 
 def _typst_gradient(grad: Gradient, opacity: float) -> str:
-    """Emit a Typst ``gradient.linear``/``gradient.radial`` for ``grad``.
+    """Emit the Typst ``gradient.linear``, ``gradient.radial`` or
+    ``gradient.conic`` of ``grad``.
 
     ``opacity`` is applied per stop; a Typst gradient carries no
     transparency of its own. Each stop becomes ``(colour, N%)``.
@@ -394,10 +395,17 @@ def _typst_gradient(grad: Gradient, opacity: float) -> str:
         angle = f", angle: {grad.angle}deg" if grad.angle else ""
         return f"gradient.linear({body}{angle})"
     cx, cy = grad.center
-    return (
-        f"gradient.radial({body}, center: ({cx * 100}%, {cy * 100}%), "
-        f"radius: {grad.radius * 100}%)"
-    )
+    center = f"center: ({cx * 100}%, {cy * 100}%)"
+    if grad.kind == "conic":
+        angle = f", angle: {grad.angle}deg" if grad.angle else ""
+        return f"gradient.conic({body}, {center}{angle})"
+    focal = ""
+    if grad.focal_center is not None:
+        fx, fy = grad.focal_center
+        focal += f", focal-center: ({fx * 100}%, {fy * 100}%)"
+    if grad.focal_radius:
+        focal += f", focal-radius: {grad.focal_radius * 100}%"
+    return f"gradient.radial({body}, {center}, radius: {grad.radius * 100}%{focal})"
 
 
 def _typst_paint(color: str | Gradient | None, opacity: float, default: str) -> str:
