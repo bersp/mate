@@ -178,6 +178,21 @@ class CodeBlock:
     line: int
 
 
+@dataclass
+class TableBlock:
+    """A table, rendered as a :class:`~mate.elements.table.Table`.
+
+    Written as a Markdown pipe table in the slide body, or as the body of a
+    ``markdown table : options`` fence. ``options`` is the verbatim property
+    text after the fence info string's ``:``, empty for a table with no
+    fence; ``source`` is the text of the table's lines, kept verbatim.
+    """
+
+    options: str
+    source: str
+    line: int
+
+
 Block = (
     Paragraph
     | Heading
@@ -188,6 +203,7 @@ Block = (
     | FencedBlock
     | PythonBlock
     | CodeBlock
+    | TableBlock
 )
 
 

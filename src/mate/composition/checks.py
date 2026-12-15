@@ -18,6 +18,7 @@ from ..core.vec import Vec
 from ..elements.group import Group
 from ..elements.shapes import Arrow, CubicTo, Curve, Line, LineTo, MoveTo, QuadTo
 from ..elements.spacing import HSpace, VSpace
+from ..elements.table import Table
 from ..elements.text import Text
 from ..log import logger
 from ..parser import inlines_to_markdown, parse_markup
@@ -98,21 +99,22 @@ def log_overflows(overflows: list[Overflow], subject: str) -> None:
 def _collect(
     el: Element,
     hidden_ids: set[int] | frozenset[int],
-    arrow: Arrow | None,
-    out: list[tuple[Element, Arrow | None]],
+    drawing: Arrow | Table | None,
+    out: list[tuple[Element, Arrow | Table | None]],
 ) -> None:
-    """Gather the drawn nodes of ``el``'s subtree, each with its ``Arrow`` owner.
+    """Gather the drawn nodes of ``el``'s subtree, each with the drawing it is a piece of.
 
     A node that draws nothing of its own (a group, a spacer), one that does not
     hold a place (an inline run inside a text, an omitted element) and a hidden
-    subtree are left out. The ``Arrow`` an element belongs to travels down with
-    it: an arrow's shaft and its marker are one drawing.
+    subtree are left out. The ``Arrow`` or the ``Table`` an element belongs to
+    travels down with it: an arrow's shaft and its marker are one drawing, as
+    are a table's cells, rules and fills.
     """
     if el.placement == "omitted" or el.hidden or id(el) in hidden_ids:
         return
     if el.placement == "fixed" and not isinstance(el, (Group, VSpace, HSpace)):
-        out.append((el, arrow))
-    owner = el if isinstance(el, Arrow) else arrow
+        out.append((el, drawing))
+    owner = el if isinstance(el, (Arrow, Table)) else drawing
     for child in el.children:
         _collect(child, hidden_ids, owner, out)
 
@@ -291,7 +293,7 @@ def find_collisions(
     A pair is reported when the two boxes overlap partially. One box holding
     the other is a deliberate arrangement (a label inside a shape, a slide
     background, the lines of a code block) and is left out, as are the pieces
-    of a single arrow. The boxes are the measured bounding boxes, except that
+    of a single arrow or of a single table. The boxes are the measured bounding boxes, except that
     a :class:`Line` (an arrow's shaft included) is its segment and a
     :class:`Curve` with no ``Close`` (an :class:`Arc` included) the chords
     along it: it reports against a box its stroke enters and against a
@@ -304,7 +306,7 @@ def find_collisions(
     Measures the elements whose box is cold; the pairs come out ordered by
     descending area.
     """
-    bodies: list[tuple[Element, Arrow | None]] = []
+    bodies: list[tuple[Element, Arrow | Table | None]] = []
     for root in roots:
         _collect(root, hidden_ids, None, bodies)
     cold = [el for el, _ in bodies if el._bbox is None]
@@ -312,16 +314,18 @@ def find_collisions(
         measure_all(cold)
 
     items = sorted(
-        ((el, arrow, _ink_box(el)) for el, arrow in bodies),
+        ((el, drawing, _ink_box(el)) for el, drawing in bodies),
         key=lambda item: item[2][0] - item[2][2] / 2,
     )
     collisions: list[Collision] = []
-    active: list[tuple[Element, Arrow | None, tuple[float, float, float, float]]] = []
-    for el, arrow, bbox in items:
+    active: list[
+        tuple[Element, Arrow | Table | None, tuple[float, float, float, float]]
+    ] = []
+    for el, drawing, bbox in items:
         left = bbox[0] - bbox[2] / 2
         active = [item for item in active if item[2][0] + item[2][2] / 2 > left]
-        for other, other_arrow, other_bbox in active:
-            if arrow is not None and arrow is other_arrow:
+        for other, other_drawing, other_bbox in active:
+            if drawing is not None and drawing is other_drawing:
                 continue
             if _is_ancestor(el, other) or _is_ancestor(other, el):
                 continue
@@ -333,7 +337,7 @@ def find_collisions(
             if not _cross(el, bbox, other, other_bbox):
                 continue
             collisions.append((other, el, area))
-        active.append((el, arrow, bbox))
+        active.append((el, drawing, bbox))
     collisions.sort(key=lambda c: c[2], reverse=True)
     return collisions
 

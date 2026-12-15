@@ -23,6 +23,7 @@ from .shapes import (
     TriangleTip,
 )
 from .spacing import HSpace, VSpace
+from .table import Table
 from .text import Text
 from .video import Video
 
@@ -49,6 +50,7 @@ __all__ = [
     "Polygon",
     "QuadTo",
     "Rectangle",
+    "Table",
     "Text",
     "TriangleTip",
     "VSpace",

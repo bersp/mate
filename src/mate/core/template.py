@@ -20,6 +20,7 @@ from ..elements.image import Image
 from ..elements.picture import Picture
 from ..elements.shapes import Circle, Ellipse, Line, Rectangle
 from ..elements.spacing import VSpace
+from ..elements.table import Table
 from ..elements.text import Text
 from ..elements.video import Video
 from ..parser.ir import (
@@ -35,6 +36,7 @@ from ..parser.ir import (
     Paragraph,
     ParsedSlide,
     PythonBlock,
+    TableBlock,
 )
 from ..parser.serialize import inlines_to_markdown
 from .animation import (
@@ -80,26 +82,29 @@ def check_placement_options(operation: str, floating: bool, options: dict) -> No
 
 
 @cache
-def _code_options(code_class: type[Code]) -> frozenset[str]:
-    """Return the keyword parameters a code fence's options may set.
+def _fence_options(
+    element_class: type[Element], base_class: type[Element]
+) -> frozenset[str]:
+    """Return the keyword parameters a fence's options may set on ``element_class``.
 
-    The named parameters every ``__init__`` from ``code_class`` down to
-    :class:`Code` declares, minus the source, which is the fence body itself.
-    :class:`Code` spells out every parameter it takes and closes the walk; a
+    The named parameters every ``__init__`` from ``element_class`` down to
+    ``base_class`` declares, minus the first, which is the fence body itself.
+    ``base_class`` spells out every parameter it takes and closes the walk; a
     subclass names its own and passes the rest through ``**kwargs``.
     """
     options: set[str] = set()
-    for klass in code_class.__mro__:
+    for klass in element_class.__mro__:
         init = klass.__dict__.get("__init__")
         if init is not None:
+            parameters = list(inspect.signature(init).parameters.items())
             options.update(
                 name
-                for name, param in inspect.signature(init).parameters.items()
+                for name, param in parameters[2:]
                 if param.kind not in (param.VAR_KEYWORD, param.VAR_POSITIONAL)
             )
-        if klass is Code:
+        if klass is base_class:
             break
-    return frozenset(options) - {"self", "source"}
+    return frozenset(options)
 
 
 # Built-in bullet-symbol builders. Each takes the target longest-dimension
@@ -482,6 +487,8 @@ class PresentationTemplateBase:
                 self._run_python(source, block.line)
             case CodeBlock(language, options, source):
                 self.add_code(source, language=language, options=options)
+            case TableBlock(options, source):
+                self.add_table(source, options=options)
 
     def add_fragment(self, blocks: list[Block], args: str) -> None:
         """Render a ``markdown fragment`` body, pushing its properties onto it.
@@ -1351,7 +1358,7 @@ class PresentationTemplateBase:
         props = eval_props(options)
         region = props.pop("region", region)
         code_kwargs = {**code_kwargs, **props}
-        valid_options = _code_options(code_class)
+        valid_options = _fence_options(code_class, Code)
         unknown = sorted(set(code_kwargs) - valid_options)
         if unknown:
             names = ", ".join(repr(u) for u in unknown)
@@ -1378,6 +1385,67 @@ class PresentationTemplateBase:
         """
         target_region, kwargs = self.resolve_code_options(options, region, code_kwargs)
         el = Code(source, language=language, **kwargs)
+        el.indent = self.content_indent
+        self.current_slide.add(el)
+        target_region.add(el)
+        return el
+
+    def resolve_table_options(
+        self,
+        options: str,
+        region: str,
+        table_kwargs: dict,
+        table_class: type[Table] = Table,
+    ) -> tuple[Region, dict]:
+        """Resolve a table fence's options into a target region and keyword arguments.
+
+        ``options`` is the fence's verbatim property text (e.g.
+        ``rules="grid", width="80%"``): each entry becomes a ``table_class``
+        keyword argument, with ``region=<name>`` selecting the target region;
+        entries win over ``table_kwargs``. An option that is not a
+        ``table_class`` parameter raises :class:`ValueError` naming it.
+        ``width`` is a length in cm or a ``"<n>%"`` string read as that
+        percentage of the region's width, less the ambient indent, and comes
+        back in cm. The returned arguments cap the table at that same
+        available width unless ``max_width`` is among them.
+        """
+        props = eval_props(options)
+        region = props.pop("region", region)
+        table_kwargs = {**table_kwargs, **props}
+        valid_options = _fence_options(table_class, Table)
+        unknown = sorted(set(table_kwargs) - valid_options)
+        if unknown:
+            names = ", ".join(repr(u) for u in unknown)
+            valid = ", ".join(sorted(valid_options | {"region"}))
+            raise ValueError(f"unknown table option(s) {names}; valid: {valid}")
+        target_region = self.resolve_region(region)
+        available = target_region.width - self.content_indent
+        table_kwargs["width"] = self.resolve_picture_extent(
+            table_kwargs.get("width"), available
+        )
+        table_kwargs.setdefault("max_width", available)
+        return target_region, table_kwargs
+
+    def add_table(
+        self,
+        rows: list | str,
+        options: str = "",
+        region: str = "active",
+        **table_kwargs,
+    ) -> Table:
+        """Create a :class:`~mate.elements.table.Table` and add it to a
+        region and the slide.
+
+        ``rows`` is a list of rows or the text of a Markdown pipe table (see
+        :class:`~mate.elements.table.Table`). ``options`` is a table fence's
+        verbatim property text; see :meth:`resolve_table_options`. A template
+        building another :class:`Table` subclass overrides this method and
+        instantiates its own.
+        """
+        target_region, kwargs = self.resolve_table_options(
+            options, region, table_kwargs
+        )
+        el = Table(rows, **kwargs)
         el.indent = self.content_indent
         self.current_slide.add(el)
         target_region.add(el)

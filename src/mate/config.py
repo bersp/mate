@@ -48,6 +48,28 @@ _HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 # it. ``code.inline.bg_color`` draws the span on a filled box with rounded
 # corners, sized in proportion to the font; ``None`` draws no box.
 #
+# ``table.*`` styles tables. ``table.font``, ``table.fontweight``,
+# ``table.fontsize`` and ``table.color`` set the cells; each takes the
+# ``text.*`` value of the same dimension at ``None``. ``table.header`` styles
+# the first row as a header, in ``table.header_font``,
+# ``table.header_fontweight`` and ``table.header_color`` over a
+# ``table.header_bg_color`` fill; a font at ``None`` is the table's, a color at
+# ``None`` is ``table.color`` and a fill at ``None`` draws nothing.
+# ``table.header_case`` (``upper`` or ``lower``) transforms the header's text;
+# ``None`` leaves it as authored.
+# ``table.rules`` names the rules drawn: ``horizontal`` (one above the table,
+# one under the header, one below the table), ``rows`` (those and one between
+# every two rows), ``grid`` (a frame and every cell boundary) or ``none``.
+# ``table.outer_rule_width`` is the cm width of the rules around the table and
+# ``table.inner_rule_width`` of the ones inside it; ``table.rule_color`` at
+# ``None`` is ``table.color``. ``table.padding_x`` and ``table.padding_y`` are
+# the cm between a cell's text and the cell's edges. ``table.bg_color`` fills
+# the whole table and ``table.stripe_color`` every second body row;
+# ``table.corner_radius`` rounds the fills and the frame.
+# ``table.column_align`` is the alignment of a column that names none and
+# ``table.vertical_align`` (``top``, ``center`` or ``bottom``) places a cell
+# shorter than its row.
+#
 # ``list.bullet.symbols`` gives the bullet symbol per nesting level (index 0 is
 # the first level); a level past the list reuses the last entry. Each symbol is
 # a key of a template's ``bullet_symbols`` catalog. ``circle_outline`` and
@@ -185,6 +207,27 @@ _DEFAULTS: dict[str, object] = {
     "code.inline.font": None,
     "code.inline.color": None,
     "code.inline.bg_color": None,
+    "table.font": None,
+    "table.fontweight": None,
+    "table.fontsize": None,
+    "table.color": None,
+    "table.header": True,
+    "table.header_font": None,
+    "table.header_fontweight": "bold",
+    "table.header_case": None,
+    "table.header_color": None,
+    "table.header_bg_color": None,
+    "table.rules": "horizontal",
+    "table.rule_color": None,
+    "table.outer_rule_width": 0.035,
+    "table.inner_rule_width": 0.018,
+    "table.padding_x": 0.3,
+    "table.padding_y": 0.18,
+    "table.bg_color": None,
+    "table.stripe_color": None,
+    "table.corner_radius": 0.0,
+    "table.column_align": "left",
+    "table.vertical_align": "top",
     "list.bullet.symbols": ["circle", "dash", "circle_outline"],
     "list.bullet.scale": 0.7,
     "list.bullet.gap": 0.15,
