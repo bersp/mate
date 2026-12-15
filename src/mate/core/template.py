@@ -461,8 +461,9 @@ class PresentationTemplateBase:
 
         ``args`` is ``<id>[, anchor=...]``. The body is laid out at the original
         region's width and anchored within the union bbox of the id's elements
-        (computed after arrange), which it visually replaces from its reveal step
-        onward without moving the surrounding content. ``anchor`` defaults to the
+        (computed after arrange), which it replaces from its reveal step onward,
+        in their place in the draw order, without moving the surrounding
+        content. ``anchor`` defaults to the
         original region's anchor and sets both the body's stacking and placement.
         """
         target_id, anchor = eval_call(args, lambda id, anchor=None: (id, anchor))
@@ -482,6 +483,7 @@ class PresentationTemplateBase:
 
         temp = Region(region.center, region.width, region.height, anchor=anchor)
         before = {id(el) for el in self._root_elements()}
+        step = len(self.current_slide.steps) - 1
         self._region_override = temp
         for block in blocks:
             self.dispatch_block(block)
@@ -491,10 +493,7 @@ class PresentationTemplateBase:
         for el in body:
             self._remove_root(el)
         temp.arrange()
-        group = Group(children=body)
-        self.current_slide.add(group)
-        step = len(self.current_slide.steps) - 1
-        self._overwrites.append((group, targets, anchor, step))
+        self._overwrites.append((Group(children=body), targets, anchor, step))
 
     def add_alternate(self, blocks: list[Block], args: str) -> None:
         """Render a ``markdown alternate`` body as a sequence of variants in one slot.
@@ -509,6 +508,11 @@ class PresentationTemplateBase:
         """
         props = eval_props(args)
         target = self.resolve_region(props.pop("region", "active"))
+        if props:
+            raise ValueError(
+                f"alternate: unknown option {', '.join(map(repr, props))}; "
+                "the only option is region"
+            )
 
         variants: list[list[Block]] = [[]]
         for block in blocks:
@@ -571,21 +575,32 @@ class PresentationTemplateBase:
                 return
 
     def _resolve_overwrites(self) -> None:
-        """Place each overwrite body in its target bbox and hide what it replaces.
+        """Place each overwrite body in its target bbox, in the place of what
+        it replaces.
 
         A body replaces its targets and every earlier overwrite body sharing a
-        target with it. Runs after regions are arranged, so the targets'
-        positions are baked.
+        target with it. It stands in for the latest of those bodies, or for
+        its first target when there is none, and the others are dropped. Runs
+        after regions are arranged, so the targets' positions are baked.
         """
+        slide = self.current_slide
+        gone: set[int] = set()
         for i, (group, targets, anchor, step) in enumerate(self._overwrites):
             group.set_anchor(anchor)
             group.move_to(bbox_anchor_point(union_bbox(targets), anchor))
-            for target in targets:
-                self.current_slide.replaced.append((step, target))
             target_ids = {id(target) for target in targets}
-            for earlier, earlier_targets, _, _ in self._overwrites[:i]:
-                if any(id(target) in target_ids for target in earlier_targets):
-                    self.current_slide.replaced.append((step, earlier))
+            bodies = [
+                earlier
+                for earlier, earlier_targets, _, _ in self._overwrites[:i]
+                if any(id(target) in target_ids for target in earlier_targets)
+            ]
+            place = bodies[-1] if bodies else targets[0]
+            slide.stand_ins.append((step, place, group))
+            gone.add(id(place))
+            for el in [*targets, *bodies]:
+                if id(el) not in gone:
+                    slide.replaced.append((step, el))
+                    gone.add(id(el))
         self._overwrites = []
 
     def _resolve_alternates(self) -> None:
@@ -1534,7 +1549,7 @@ class PresentationTemplateBase:
         durations: dict[int, float] = {}
         # root id -> the step an overwrite or an alternate replaces it at.
         replaced_at: dict[int, int] = {}
-        for replaced_step, el in slide.replaced:
+        for replaced_step, el in [*slide.replaced, *(entry[:2] for entry in slide.stand_ins)]:
             replaced_at[id(el)] = min(replaced_step, replaced_at.get(id(el), replaced_step))
         for targets, update, step, timing, call in self._modifies:
             if timing is not None:

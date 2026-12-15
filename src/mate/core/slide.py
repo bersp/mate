@@ -67,7 +67,8 @@ class Slide:
         self.steps: list[list[Element]] = [[]]
         self.replaced: list[tuple[int, Element]] = []
         # (step, element, stand-in): from `step` on, `stand-in` is drawn in
-        # the place `element` holds in the draw order.
+        # the place `element` holds in the draw order. The latest stand-in of
+        # an element is the one drawn.
         self.stand_ins: list[tuple[int, Element, Element]] = []
         self.reveals: list[tuple[int, Element]] = []
         self.animations: list[AnimationSamples] = []
@@ -123,7 +124,8 @@ class Slide:
 
         ``roots`` is the cumulative root elements visible at step ``k``: an
         element with a stand-in in :attr:`stand_ins` at a step ``j <= k`` gives
-        its place among them to the stand-in, which may have one of its own,
+        its place among them to the latest such stand-in, which may have one
+        of its own,
         and an element marked in :attr:`replaced` at step ``j`` is dropped,
         stand-ins included, from every step ``k >= j``.
 
@@ -135,14 +137,17 @@ class Slide:
         revealed: list[Element] = []
         for k, step in enumerate(self.steps):
             revealed = revealed + step
-            stand_in = {id(el): new for j, el, new in self.stand_ins if j <= k}
+            stand_in = {
+                id(el): new
+                for j, el, new in sorted(self.stand_ins, key=lambda entry: entry[0])
+                if j <= k
+            }
             dropped = {id(el) for j, el in self.replaced if j <= k}
             roots = []
             for el in revealed:
-                if id(el) in dropped:
-                    continue
-                while id(el) in stand_in:
+                while id(el) not in dropped and id(el) in stand_in:
                     el = stand_in[id(el)]
-                roots.append(el)
+                if id(el) not in dropped:
+                    roots.append(el)
             hidden = {id(el) for r, el in self.reveals if r > k}
             yield roots, hidden
