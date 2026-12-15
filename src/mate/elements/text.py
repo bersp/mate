@@ -49,6 +49,13 @@ def _apply_case(node: Text, transform) -> None:
         _apply_case(child, transform)
 
 
+def _inline_code_color(key: str) -> str | None:
+    """Return the hex of the color the config key ``key`` names, ``None``
+    when the key holds none."""
+    color = config.get(key)
+    return None if color is None else config.colors.get(color)
+
+
 class Text(Drawable):
     r"""Textual element: either a leaf with ``content`` or a tree of ``Text``.
 
@@ -183,6 +190,11 @@ class Text(Drawable):
         See ``text_align`` parameter.
     line_gap : float
         Inter-line gap in cm for the wrapped text.
+    inline_code_color, inline_code_bg_color : str or None
+        Hex of the fill and of the box of the inline code this node holds:
+        the ``code.inline.color`` and ``code.inline.bg_color`` config values
+        at construction. ``None`` gives the code the fill of the text around
+        it, and no box.
     """
 
     def __init__(
@@ -253,6 +265,10 @@ class Text(Drawable):
         self.text_align: HAlign | None = text_align
         self.line_gap: float = (
             config.get("text.line_gap") if line_gap is None else line_gap
+        )
+        self.inline_code_color: str | None = _inline_code_color("code.inline.color")
+        self.inline_code_bg_color: str | None = _inline_code_color(
+            "code.inline.bg_color"
         )
         if source is not None:
             block_props: list[str] = []

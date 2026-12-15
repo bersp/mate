@@ -88,12 +88,55 @@ def _preamble() -> str:
     """Return the block at the top of every measure and render document,
     ahead of the page setup.
 
-    A show rule that keeps an inline equation on one line, then the
-    ``typst.preamble`` config value, whose imports and definitions are
-    visible to all markup.
+    A show rule that keeps an inline equation on one line, the show rule of
+    :func:`_inline_code_font_rule`, then the ``typst.preamble`` config value,
+    whose imports and definitions are visible to all markup.
     """
     text = str(config.get("typst.preamble"))
-    return "#show math.equation.where(block: false): box\n" + (text + "\n" if text else "")
+    return (
+        "#show math.equation.where(block: false): box\n"
+        + _inline_code_font_rule()
+        + (text + "\n" if text else "")
+    )
+
+
+def _inline_code_font_rule() -> str:
+    """Return the show rule setting inline ``raw`` in the ``code.inline.font``
+    config value, empty when it is ``None``."""
+    font = config.get("code.inline.font")
+    if font is None:
+        return ""
+    return f'#show raw.where(block: false): set text(font: "{font}")\n'
+
+
+@cache
+def _inline_code_wrap(
+    color: str | None, bg_color: str | None, with_paint: bool
+) -> tuple[str, str]:
+    """Return the markup opening and closing each inline code run of a text
+    holding ``color`` and ``bg_color`` as its inline code colors, both empty
+    when the two are ``None``.
+
+    ``bg_color`` puts the run in a filled ``box``: its ``inset`` pads the run
+    sideways, and its ``outset`` grows the fill above and below without
+    adding to the height of the line. The three lengths are in em of the text
+    around the run. ``color`` sets the run in a ``#text`` of that fill.
+    ``with_paint=False`` keeps the ``inset``, the one part with a size.
+    """
+    opening, closing = "", ""
+    if bg_color is not None:
+        if with_paint:
+            opening = (
+                f'#box(fill: rgb("{bg_color}"), inset: (x: 0.2em), '
+                "outset: (y: 0.2em), radius: 0.16em)["
+            )
+        else:
+            opening = "#box(inset: (x: 0.2em))["
+        closing = "]"
+    if with_paint and color is not None:
+        opening += f'#text(fill: rgb("{color}"))['
+        closing = "]" + closing
+    return opening, closing
 
 
 # Function that turns an element into its rendered Typst string. The
@@ -182,35 +225,41 @@ def _verbatim_to_typst(s: str) -> str:
     return s.translate(_VERBATIM_ESCAPE)
 
 
-def _leaf_text_markup(el: Text) -> str:
+def _leaf_text_markup(el: Text, *, with_paint: bool = True) -> str:
     """Emit the Typst markup for a leaf ``Text``'s own content.
 
     A ``verbatim`` leaf renders its content literally; any other leaf carries
-    Markdown markup, translated via :func:`_markdown_to_typst`.
+    Markdown markup, translated via :func:`_markdown_to_typst` with its
+    inline code runs inside the wrap of :func:`_inline_code_wrap`.
     """
     if el.verbatim:
         return _verbatim_to_typst(el.content)
-    return _markdown_to_typst(el.content)
+    code_opening, code_closing = _inline_code_wrap(
+        el.inline_code_color, el.inline_code_bg_color, with_paint
+    )
+    return _markdown_to_typst(el.content, code_opening, code_closing)
 
 
 @cache
-def _markdown_to_typst(s: str) -> str:
+def _markdown_to_typst(s: str, code_opening: str = "", code_closing: str = "") -> str:
     r"""Translate the Markdown markup of ``s`` into Typst markup.
 
     Parses ``s`` into inline tokens and emits the Typst form of each:
     ``**bold**`` / ``*italic*`` / ``_italic_`` become ``#strong[...]`` /
     ``#emph[...]``, which hold mid-word; ``` `code` ``` and ``$math$`` keep
-    their verbatim bodies, a hard line break becomes Typst's ``\`` line break,
+    their verbatim bodies, a code run set between ``code_opening`` and
+    ``code_closing``; a hard line break becomes Typst's ``\`` line break,
     and literal text goes through :func:`_text_run_to_typst`.
     """
-    return _inline_to_typst(parse_markup(s))
+    return _inline_to_typst(parse_markup(s), code_opening, code_closing)
 
 
-def _inline_to_typst(nodes: list[Inline]) -> str:
+def _inline_to_typst(nodes: list[Inline], code_opening: str, code_closing: str) -> str:
     """Emit the Typst markup for a list of inline tokens.
 
     The tokens open a content block, which opens a line; a hard line break
-    opens the next one.
+    opens the next one. ``code_opening`` and ``code_closing`` go around each
+    code run: a function call when not empty.
     """
     out: list[str] = []
     at_line_start = True
@@ -221,17 +270,21 @@ def _inline_to_typst(nodes: list[Inline]) -> str:
                 _text_run_to_typst(node.text, at_line_start, follows_function_call)
             )
         elif isinstance(node, Bold):
-            out.append(f"#strong[{_inline_to_typst(node.children)}]")
+            body = _inline_to_typst(node.children, code_opening, code_closing)
+            out.append(f"#strong[{body}]")
         elif isinstance(node, Italic):
-            out.append(f"#emph[{_inline_to_typst(node.children)}]")
+            body = _inline_to_typst(node.children, code_opening, code_closing)
+            out.append(f"#emph[{body}]")
         elif isinstance(node, Code):
-            out.append(f"`{node.text}`")
+            out.append(f"{code_opening}`{node.text}`{code_closing}")
         elif isinstance(node, Math):
             out.append(f"$ {node.raw} $" if node.display else f"${node.raw}$")
         elif isinstance(node, LineBreak):
             out.append("\\\n")
         at_line_start = isinstance(node, LineBreak)
-        follows_function_call = isinstance(node, (Bold, Italic))
+        follows_function_call = isinstance(node, (Bold, Italic)) or (
+            isinstance(node, Code) and bool(code_closing)
+        )
     return "".join(out)
 
 
@@ -355,7 +408,7 @@ def _bare(el: Element, transforms: bool = True) -> str:
         elif el.children:
             inner = "".join(_bare(c) for c in el.children if c.placement != "omitted")
         else:
-            inner = _leaf_text_markup(el)
+            inner = _leaf_text_markup(el, with_paint=False)
         body = _wrap_text_attrs(el, inner, with_paint=False)
         if el.max_width is not None:
             # Width is measured from the leading-free body (leading does

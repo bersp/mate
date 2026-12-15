@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 import typst
 
 from ...cache import CACHE_DIR
+from ...config import config
 from ...core.element import anchor_offsets, union_bbox
 from ...elements.group import Group
 from ...elements.image import Image
@@ -343,9 +344,11 @@ class TypstMeasurer:
         for el in self.roots:
             self._collect(el)
 
-        _assert_fonts_available(
-            {el.font for el in self.elements.values() if isinstance(el, Text)}
-        )
+        fonts = {el.font for el in self.elements.values() if isinstance(el, Text)}
+        inline_code_font = config.get("code.inline.font")
+        if inline_code_font is not None:
+            fonts.add(inline_code_font)
+        _assert_fonts_available(fonts)
 
         # An element with an intrinsic size takes it from its own geometry.
         # Every other isolated size is served from the persistent cache; only

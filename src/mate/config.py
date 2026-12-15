@@ -42,6 +42,11 @@ _HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
 # vertical step between lines in multiples of the font size.
 # ``code.header_bg_color`` and ``code.title_color`` style the header bar a
 # ``title`` opens above the code.
+# ``code.inline.*`` styles inline code, a backtick span in running text.
+# ``code.inline.font`` and ``code.inline.color`` are its font and its color;
+# at ``None`` the span takes Typst's raw font and the color of the text around
+# it. ``code.inline.bg_color`` draws the span on a filled box with rounded
+# corners, sized in proportion to the font; ``None`` draws no box.
 #
 # ``list.bullet.symbols`` gives the bullet symbol per nesting level (index 0 is
 # the first level); a level past the list reuses the last entry. Each symbol is
@@ -177,6 +182,9 @@ _DEFAULTS: dict[str, object] = {
         "builtin": {"color": "aqua"},
         "decorator": {"color": "red"},
     },
+    "code.inline.font": None,
+    "code.inline.color": None,
+    "code.inline.bg_color": None,
     "list.bullet.symbols": ["circle", "dash", "circle_outline"],
     "list.bullet.scale": 0.7,
     "list.bullet.gap": 0.15,
