@@ -367,11 +367,18 @@ def _deck_error_report(
 def main() -> None:
     """Parse the command line and write the deck's slides to a PDF."""
     args = _parse_args()
-    if args.llm_docs:
-        print(_LLM_DOCS.read_text(encoding="utf-8"))
-        return
-    if args.info:
-        _print_info(args.source)
+    if args.llm_docs or args.info:
+        try:
+            if args.llm_docs:
+                print(_LLM_DOCS.read_text(encoding="utf-8"))
+            else:
+                _print_info(args.source)
+            sys.stdout.flush()
+        except BrokenPipeError:
+            # A reader that closed the pipe early, as `head` does: stdout
+            # goes to devnull, and the flush at exit writes nowhere.
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            sys.exit(1)
         return
     source_path = args.source
     # The slide being built, for the report of an error in it.
