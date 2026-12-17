@@ -1154,7 +1154,7 @@ default, each naming the slide as the deck builds:
 | key | what it reports |
 |---|---|
 | `warn.overflow` | a region holding more than it fits |
-| `warn.collisions` | two drawn boxes crossing: a label over a stroke, a label over a label. The pairs of shapes with no text and no id are counted on one line per slide |
+| `warn.collisions` | two drawn boxes crossing: a label over a stroke, a label over a label, a shape with an id over another. Two shapes with no text and no id are layers of a drawing and are not compared |
 | `warn.widows` | a paragraph whose last line carries `warn.widow_min_words` words or fewer (2 by default); a paragraph narrower than half the slide (a grid column) is left out |
 
 `mate deck.md --warn` turns on all three for one build, which is how to run them

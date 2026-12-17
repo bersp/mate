@@ -340,11 +340,12 @@ def find_collisions(
 ) -> list[Collision]:
     """Return the pairs of drawn boxes that cross, each with the shared area.
 
-    A pair is reported when the two boxes overlap partially. One box holding
-    the other is a deliberate arrangement (a label inside a shape, a slide
-    background, the lines of a code block) and is left out, as is a body
-    inside the outline of an ellipse or a circle, and the pieces
-    of a single arrow or of a single table. The boxes are the measured bounding boxes, except that
+    A pair is reported when the two boxes overlap partially and one of the
+    two is a text or carries an id: two shapes with neither are layers of a
+    drawing. One box holding the other is a deliberate arrangement (a label
+    inside a shape, a slide background, the lines of a code block) and is left
+    out, as is a body inside the outline of an ellipse or a circle, and the
+    pieces of a single arrow or of a single table. The boxes are the measured bounding boxes, except that
     a :class:`Line` (an arrow's shaft included) is its segment, a
     :class:`Curve` with no ``Close`` (an :class:`Arc` included) the chords
     along it, and an :class:`Ellipse` or a :class:`Circle` the chords of its
@@ -366,17 +367,22 @@ def find_collisions(
         measure_all(cold)
 
     items = sorted(
-        ((el, drawing, _ink_box(el)) for el, drawing in bodies),
+        (
+            (el, drawing, _ink_box(el), _is_unnamed_shape(el))
+            for el, drawing in bodies
+        ),
         key=lambda item: item[2][0] - item[2][2] / 2,
     )
     collisions: list[Collision] = []
     active: list[
-        tuple[Element, Arrow | Table | None, tuple[float, float, float, float]]
+        tuple[Element, Arrow | Table | None, tuple[float, float, float, float], bool]
     ] = []
-    for el, drawing, bbox in items:
+    for el, drawing, bbox, unnamed in items:
         left = bbox[0] - bbox[2] / 2
         active = [item for item in active if item[2][0] + item[2][2] / 2 > left]
-        for other, other_drawing, other_bbox in active:
+        for other, other_drawing, other_bbox, other_unnamed in active:
+            if unnamed and other_unnamed:
+                continue
             if drawing is not None and drawing is other_drawing:
                 continue
             if _is_ancestor(el, other) or _is_ancestor(other, el):
@@ -389,7 +395,7 @@ def find_collisions(
             if not _cross(el, bbox, other, other_bbox):
                 continue
             collisions.append((other, el, area))
-        active.append((el, drawing, bbox))
+        active.append((el, drawing, bbox, unnamed))
     collisions.sort(key=lambda c: c[2], reverse=True)
     return collisions
 
@@ -415,31 +421,17 @@ def _describe(el: Element) -> str:
 
 
 def _is_unnamed_shape(el: Element) -> bool:
-    """Return whether a report line can only name ``el`` by its number."""
+    """Return whether ``el`` carries neither a text nor an ``id``."""
     return not el.id and not (isinstance(el, Text) and el.get_text())
 
 
 def log_collisions(collisions: list[Collision], subject: str) -> None:
-    """Log the collisions, each line opening with ``subject``.
-
-    A pair with a text or an element carrying an id gets a line of its own.
-    The pairs of shapes with neither are counted on one line.
-    """
-    unnamed = 0
+    """Log the collisions, one line each, each line opening with ``subject``."""
     for a, b, area in collisions:
-        if _is_unnamed_shape(a) and _is_unnamed_shape(b):
-            unnamed += 1
-            continue
         logger.warning(
             rf"[yellow b]{subject}[/yellow b] [magenta]{_describe(a)}[/magenta] "
             rf"overlaps [magenta]{_describe(b)}[/magenta] over "
             rf"{area:.2f} cm2",
-            extra={"markup": True, "highlighter": None},
-        )
-    if unnamed:
-        logger.warning(
-            rf"[yellow b]{subject}[/yellow b] {unnamed} overlaps between shapes "
-            r"with no id; give a shape an id to have its overlaps listed",
             extra={"markup": True, "highlighter": None},
         )
 
