@@ -7,6 +7,7 @@ figure file).
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Iterable
 
@@ -16,7 +17,17 @@ from ..config import config
 from ..core.element import Element, measure_all, union_bbox
 from ..core.vec import Vec
 from ..elements.group import Group
-from ..elements.shapes import Arrow, CubicTo, Curve, Line, LineTo, MoveTo, QuadTo
+from ..elements.shapes import (
+    Arrow,
+    Circle,
+    CubicTo,
+    Curve,
+    Ellipse,
+    Line,
+    LineTo,
+    MoveTo,
+    QuadTo,
+)
 from ..elements.spacing import HSpace, VSpace
 from ..elements.table import Table
 from ..elements.text import Text
@@ -30,6 +41,9 @@ _TOLERANCE = 0.01  # cm
 
 # The chords a Bézier step of a path is read as.
 _BEZIER_CHORDS = 8
+
+# The chords the outline of an ellipse or a circle is read as.
+_ELLIPSE_CHORDS = 32
 
 # Overlaps smaller than this are below what a reader sees.
 _MIN_AREA = 0.01  # cm2
@@ -159,10 +173,14 @@ def _segments_of(el: Element) -> list[Segment] | None:
 
     A :class:`Line` is one segment. A :class:`Curve` with no ``Close`` (an
     open arrow marker, an :class:`Arc`) is the polyline through its steps,
-    each Bézier step cut into :data:`_BEZIER_CHORDS` chords.
+    each Bézier step cut into :data:`_BEZIER_CHORDS` chords. An
+    :class:`Ellipse` or a :class:`Circle` is its outline, cut into
+    :data:`_ELLIPSE_CHORDS` chords.
     """
     if isinstance(el, Line):
         return [(el.get_start(), el.get_end())]
+    if isinstance(el, (Ellipse, Circle)):
+        return _ellipse_outline(el)
     if isinstance(el, Curve):
         points: list[Vec] = []
         for segment in el.get_segments():
@@ -185,6 +203,25 @@ def _segments_of(el: Element) -> list[Segment] | None:
                 return None
         return list(zip(points, points[1:]))
     return None
+
+
+def _ellipse_outline(el: Ellipse | Circle) -> list[Segment]:
+    """Return the :data:`_ELLIPSE_CHORDS` chords around the outline of ``el``,
+    under its scale and rotation."""
+    if isinstance(el, Circle):
+        semi_x = semi_y = el.radius * el.scale_factor
+    else:
+        semi_x = el.width / 2 * el.scale_factor
+        semi_y = el.height / 2 * el.scale_factor
+    center = el.get_bbox_center()
+    theta = math.radians(el.angle)
+    cos_t, sin_t = math.cos(theta), math.sin(theta)
+    points: list[Vec] = []
+    for step in range(_ELLIPSE_CHORDS + 1):
+        t = 2 * math.pi * step / _ELLIPSE_CHORDS
+        x, y = semi_x * math.cos(t), semi_y * math.sin(t)
+        points.append(Vec(center.x + x * cos_t - y * sin_t, center.y + x * sin_t + y * cos_t))
+    return list(zip(points, points[1:]))
 
 
 def _bezier_chord_ends(*controls: Vec) -> list[Vec]:
@@ -257,8 +294,8 @@ def _cross(
     other: Element,
     other_bbox: tuple[float, float, float, float],
 ) -> bool:
-    """Return whether two drawn elements cross: by segment for a line or an open
-    path, by box for everything else."""
+    """Return whether two drawn elements cross: by segment for a line, an open
+    path, an ellipse or a circle, by box for everything else."""
     segments, other_segments = _segments_of(el), _segments_of(other)
     if segments is not None and other_segments is not None:
         return _any_segments_cross(segments, other_segments)
@@ -285,6 +322,19 @@ def _contains(
     )
 
 
+def _holds(
+    outer_el: Element,
+    outer: tuple[float, float, float, float],
+    inner: tuple[float, float, float, float],
+) -> bool:
+    """Return whether the box ``outer`` of ``outer_el`` holds all of ``inner``.
+
+    An :class:`Ellipse` or a :class:`Circle` holds nothing by its box: what
+    lies inside its box and clear of its outline crosses nothing.
+    """
+    return not isinstance(outer_el, (Ellipse, Circle)) and _contains(outer, inner)
+
+
 def find_collisions(
     roots: Iterable[Element], hidden_ids: set[int] | frozenset[int] = frozenset()
 ) -> list[Collision]:
@@ -292,11 +342,13 @@ def find_collisions(
 
     A pair is reported when the two boxes overlap partially. One box holding
     the other is a deliberate arrangement (a label inside a shape, a slide
-    background, the lines of a code block) and is left out, as are the pieces
+    background, the lines of a code block) and is left out, as is a body
+    inside the outline of an ellipse or a circle, and the pieces
     of a single arrow or of a single table. The boxes are the measured bounding boxes, except that
-    a :class:`Line` (an arrow's shaft included) is its segment and a
+    a :class:`Line` (an arrow's shaft included) is its segment, a
     :class:`Curve` with no ``Close`` (an :class:`Arc` included) the chords
-    along it: it reports against a box its stroke enters and against a
+    along it, and an :class:`Ellipse` or a :class:`Circle` the chords of its
+    outline: it reports against a box its stroke enters and against a
     segment it intersects, and a diagonal shaft passes the boxes its own box
     spans.
 
@@ -329,10 +381,10 @@ def find_collisions(
                 continue
             if _is_ancestor(el, other) or _is_ancestor(other, el):
                 continue
+            if _holds(el, bbox, other_bbox) or _holds(other, other_bbox, bbox):
+                continue
             area = _overlap_area(bbox, other_bbox)
             if area < _MIN_AREA:
-                continue
-            if _contains(bbox, other_bbox) or _contains(other_bbox, bbox):
                 continue
             if not _cross(el, bbox, other, other_bbox):
                 continue
