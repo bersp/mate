@@ -1169,7 +1169,9 @@ The collision report compares bounding boxes, except for a line and an open
 path (an `Arc`, an open arrow marker), which count by their strokes, and an
 `Ellipse` or a `Circle`, which counts by its outline: a diagonal arrow reports against a
 box its shaft or a wing enters, not against every box its span covers, and a
-label in the corner of an ellipse's box, clear of the curve, is not reported. A box
+label in the corner of an ellipse's box, clear of the curve, is not reported.
+Against a shape or a line, a text counts from the top of its highest glyph to
+the bottom of its lowest, descenders and subscripts included. A box
 holding another (a label inside a shape, the slide background) is never
 reported, and everything the template's `background()` draws is left out of
 the check, footer rules included. The cells, rules and fills of one table are

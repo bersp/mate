@@ -152,6 +152,37 @@ def _ink_box(el: Element) -> tuple[float, float, float, float]:
     return x, y, w + width, h + width
 
 
+def _unrotated_text_against_shape(el: Element, other: Element) -> Text | None:
+    """Return the text of a pair made of an unrotated text and a shape, ``None``
+    for any other pair."""
+    if isinstance(el, Text) == isinstance(other, Text):
+        return None
+    text = el if isinstance(el, Text) else other
+    return None if text.angle else text
+
+
+def _glyph_reach_box(box: Box) -> Box:
+    """Return a text ``box`` grown by half its height above and below, the
+    farthest its glyphs reach past it (a subscript, an accent)."""
+    x, y, w, h = box
+    return x, y, w, 2 * h
+
+
+def _glyph_box(
+    box: tuple[float, float, float, float], reach: tuple[float, float], scale: float
+) -> tuple[float, float, float, float]:
+    """Return the text ``box`` cut or grown to the top and bottom of its glyphs.
+
+    ``reach`` is how far the ink rises above the box and hangs below it (see
+    :func:`~mate.backends.typst.measure_ink_edges`), before the text's
+    ``scale``.
+    """
+    x, y, w, h = box
+    top = y + h / 2 + reach[0] * scale
+    bottom = y - h / 2 - reach[1] * scale
+    return x, (top + bottom) / 2, w, max(top - bottom, 0.0)
+
+
 def _overlap_area(
     a: tuple[float, float, float, float], b: tuple[float, float, float, float]
 ) -> float:
@@ -166,6 +197,7 @@ def _overlap_area(
 
 
 Segment = tuple[Vec, Vec]
+Box = tuple[float, float, float, float]
 
 
 def _segments_of(el: Element) -> list[Segment] | None:
@@ -354,7 +386,10 @@ def find_collisions(
     spans.
 
     Each box grows by the ink its stroke lays outside it, which gives a
-    horizontal line the height a reader sees.
+    horizontal line the height a reader sees. Against a shape, the box of an
+    unrotated text runs from the top to the bottom of its glyphs; two texts
+    compare their line boxes, which stack, and a shape holds a text by its
+    line box.
 
     Measures the elements whose box is cold; the pairs come out ordered by
     descending area.
@@ -365,7 +400,6 @@ def find_collisions(
     cold = [el for el, _ in bodies if el._bbox is None]
     if cold:
         measure_all(cold)
-
     items = sorted(
         (
             (el, drawing, _ink_box(el), _is_unnamed_shape(el))
@@ -374,9 +408,10 @@ def find_collisions(
         key=lambda item: item[2][0] - item[2][2] / 2,
     )
     collisions: list[Collision] = []
-    active: list[
-        tuple[Element, Arrow | Table | None, tuple[float, float, float, float], bool]
-    ] = []
+    # The pairs of an unrotated text and a shape near enough for the glyphs to
+    # decide, each as (earlier in the sweep, later, their boxes).
+    near: list[tuple[Element, Element, Box, Box]] = []
+    active: list[tuple[Element, Arrow | Table | None, Box, bool]] = []
     for el, drawing, bbox, unnamed in items:
         left = bbox[0] - bbox[2] / 2
         active = [item for item in active if item[2][0] + item[2][2] / 2 > left]
@@ -389,6 +424,12 @@ def find_collisions(
                 continue
             if _holds(el, bbox, other_bbox) or _holds(other, other_bbox, bbox):
                 continue
+            text = _unrotated_text_against_shape(el, other)
+            if text is not None:
+                text_box, shape_box = (bbox, other_bbox) if text is el else (other_bbox, bbox)
+                if _overlap_area(_glyph_reach_box(text_box), shape_box) >= _MIN_AREA:
+                    near.append((other, el, other_bbox, bbox))
+                continue
             area = _overlap_area(bbox, other_bbox)
             if area < _MIN_AREA:
                 continue
@@ -396,6 +437,22 @@ def find_collisions(
                 continue
             collisions.append((other, el, area))
         active.append((el, drawing, bbox, unnamed))
+    if near:
+        from ..backends.typst import measure_ink_edges
+
+        texts = {id(t): t for pair in near for t in pair[:2] if isinstance(t, Text)}
+        reaches = measure_ink_edges(list(texts.values()))
+        for first, second, first_box, second_box in near:
+            if isinstance(first, Text):
+                first_box = _glyph_box(first_box, reaches[id(first)], first.scale_factor)
+            else:
+                second_box = _glyph_box(second_box, reaches[id(second)], second.scale_factor)
+            area = _overlap_area(first_box, second_box)
+            if area < _MIN_AREA:
+                continue
+            if not _cross(first, first_box, second, second_box):
+                continue
+            collisions.append((first, second, area))
     collisions.sort(key=lambda c: c[2], reverse=True)
     return collisions
 
