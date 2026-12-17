@@ -88,13 +88,16 @@ def _preamble() -> str:
     """Return the block at the top of every measure and render document,
     ahead of the page setup.
 
-    A show rule that keeps an inline equation on one line, the show rule of
-    :func:`_inline_code_font_rule`, then the ``typst.preamble`` config value,
-    whose imports and definitions are visible to all markup.
+    A show rule that keeps an inline equation on one line, a show rule
+    setting every equation in the ``math.font`` config value, the show rule
+    of :func:`_inline_code_font_rule`, then the ``typst.preamble`` config
+    value, whose imports and definitions are visible to all markup and whose
+    show rules override the ones above.
     """
     text = str(config.get("typst.preamble"))
     return (
         "#show math.equation.where(block: false): box\n"
+        + f'#show math.equation: set text(font: "{config.get("math.font")}")\n'
         + _inline_code_font_rule()
         + (text + "\n" if text else "")
     )

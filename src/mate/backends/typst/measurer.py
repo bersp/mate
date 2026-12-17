@@ -345,6 +345,7 @@ class TypstMeasurer:
             self._collect(el)
 
         fonts = {el.font for el in self.elements.values() if isinstance(el, Text)}
+        fonts.add(config.get("math.font"))
         inline_code_font = config.get("code.inline.font")
         if inline_code_font is not None:
             fonts.add(inline_code_font)

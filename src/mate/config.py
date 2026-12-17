@@ -177,7 +177,7 @@ _DEFAULTS: dict[str, object] = {
     "cover.logos.anchor": "bottom-right",
     "cover.logos.height": 0.9,
     "cover.logos.gap": 0.5,
-    "math.font": "libertinus serif",
+    "math.font": "Libertinus Math",
     "math.fontweight": "regular",
     "math.fontsize": 12.0,
     "math.color": "black",

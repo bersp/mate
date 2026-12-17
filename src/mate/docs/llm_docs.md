@@ -1388,6 +1388,11 @@ config:
   math.font: New Computer Modern Math
 ```
 
+`math.font` sets every formula of the deck, inline and display, and takes a
+math font: `Libertinus Math` by default, or `New Computer Modern Math`. A
+`font=` span around a formula changes the text around it and leaves the formula
+in `math.font`.
+
 Every role also carries `<role>.fontweight`, which takes `"regular"`, `"bold"`
 or a number (`700`): `text.fontweight` is the weight of the body text and
 `code.fontweight` that of code blocks. A single word or line takes `font=` in a
