@@ -547,9 +547,14 @@ def _text_style_attrs(el: Text, *, with_paint: bool = True) -> list[str]:
     holds only the fields it overrides, and an empty result means
     "inherit everything from the equation". ``with_paint=False`` drops
     ``fill``/``stroke``: neither affects glyph metrics, so the
-    measurement form omits them to keep the aux document small.
+    measurement form omits them to keep the aux document small. A
+    ``verbatim`` leaf turns off contextual alternates (``calt``), the
+    feature that joins ``<=`` or ``==`` into one glyph in some monospaced
+    fonts.
     """
     attrs: list[str] = []
+    if el.verbatim:
+        attrs.append("features: (calt: 0)")
     if el.font is not None:
         attrs.append(f'font: "{el.font}"')
     if el.fontsize is not None:
