@@ -284,8 +284,12 @@ class Region:
         return out
 
     def add(self, element: Element) -> Element:
-        """Append ``element`` to :attr:`elements` and return it."""
+        """Append ``element`` to :attr:`elements` and return it.
+
+        Until :meth:`arrange` places it, a ``move_to`` on ``element`` raises.
+        """
         self.elements.append(element)
+        element._awaiting_arrange = True
         logger.debug(
             rf"[yellow]REGION ADD ::[/yellow] {element!r} -> {self!r}",
             extra={"markup": True, "highlighter": None},
@@ -295,6 +299,7 @@ class Region:
     def remove(self, element: Element) -> None:
         """Remove ``element`` from :attr:`elements`."""
         self.elements.remove(element)
+        element._awaiting_arrange = False
         logger.debug(
             rf"[yellow]REGION REMOVE ::[/yellow] {element!r}",
             extra={"markup": True, "highlighter": None},
@@ -303,6 +308,8 @@ class Region:
     def replace(self, old: Element, new: Element) -> None:
         """Replace ``old`` with ``new`` in :attr:`elements`, preserving order."""
         self.elements[self.elements.index(old)] = new
+        old._awaiting_arrange = False
+        new._awaiting_arrange = True
         logger.debug(
             rf"[yellow]REGION REPLACE ::[/yellow] {old!r} -> {new!r}",
             extra={"markup": True, "highlighter": None},
@@ -310,6 +317,8 @@ class Region:
 
     def remove_all(self) -> None:
         """Empty :attr:`elements`."""
+        for element in self.elements:
+            element._awaiting_arrange = False
         self.elements.clear()
 
     def arrange(self) -> None:

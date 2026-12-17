@@ -648,6 +648,14 @@ A note pinned near the bottom edge. [[color="dark_gray", fontsize=9]]
 
 An element added with `> add` floats at its own `pos` unless a region is named.
 
+A stacked element takes its place when the slide closes, after every
+`python mate` fence and command of the slide has run. Until then its `pos` and
+`get_bbox()` do not say where it lands, and a distance worked out from them is
+wrong. On a stacked element, `shift(d)` moves it by `d` from its place in the
+stack, and `move_to` raises. The slide title
+(`self.current_slide.title_text`) is stacked too: a template that sets it at
+given coordinates moves it in `on_slide_arranged`.
+
 ### Draw order
 
 Every element of a slide is placed on its own and the whole set is sorted
@@ -856,7 +864,7 @@ turned by `angle`; repeating the first stop at the end closes it without a seam.
 
 | call | what it does |
 |---|---|
-| `move_to(p)` | puts the element's anchor point at `p`, the subtree following |
+| `move_to(p)` | puts the element's anchor point at `p`, the subtree following; raises on a stacked element before the slide closes |
 | `shift(d)` | translates by `d`, accumulating over calls and surviving a region's `arrange` |
 | `next_to(target, side, align=, gap=)` | puts this box against another element's box, or against a point |
 | `set_anchor(a)` | changes which point of the box sits at `pos` |

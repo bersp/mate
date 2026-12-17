@@ -343,6 +343,9 @@ class Element:
         # on top of the stack position; an element placed directly carries it
         # unused.
         self.offset: Vec = Vec(0, 0)
+        # True from a region's `add` to the `arrange` that places the element:
+        # a `move_to` in between raises, the stack position replacing it.
+        self._awaiting_arrange: bool = False
         self.placement: Placement = placement
         self.parent: Element | None = None
         self.hidden: bool = False
@@ -435,8 +438,20 @@ class Element:
         (which measures for inline/Group) and applies it to every fixed
         descendant, so the subtree translates as a unit.
 
+        An element stacked in a region and not yet placed by it (a region
+        places what it stacks when the slide closes) raises
+        :class:`ValueError`: the stack position would replace ``p``.
+
         Geometric mutator: invalidates the bbox cache of this element's tree.
         """
+        if self._awaiting_arrange:
+            raise ValueError(
+                f"{type(self).__name__}.move_to on an element stacked in a "
+                "region: the region places it when the slide closes. shift(d) "
+                "moves it from its place in the stack, floating=True gives it "
+                "a position of its own, and a template moves it once placed, "
+                "in on_slide_arranged."
+            )
         new_pos = Vec(p)
         was_inline = self.placement == "inline"
         old_anchor = self._current_anchor_point()
@@ -946,6 +961,7 @@ class Element:
         new = _copy.copy(self)
         new._mid = _next_mid()
         new._bbox = None
+        new._awaiting_arrange = False
         new.id = []
         new.parent = None
         new.take_children([c._copy(mapping) for c in self.children])
