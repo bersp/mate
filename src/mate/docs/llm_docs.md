@@ -258,11 +258,12 @@ switching or writing one.
 
 The DIRECTIVES block of `mate --info deck.md` lists the properties a `#>`
 directive can carry under the loaded templates, `cover`, `title`, `subtitle`,
-`author`, `date` and `logos` from the base and the rest from the templates. A
-property that records state (a running section, a theme) builds no slide of its
-own: a section cover
-is a cover directive (`cover: True`, `title:`) placed between the slides, and a
-recording property on the same directive takes effect with it.
+`author`, `date` and `logos` from the base and the rest from the templates.
+Each property's description there says what it does: one records state (a
+running section, a theme) for the slides after it, one builds a slide of its
+own (a section divider), and some do both. A section cover is also a cover
+directive (`cover: True`, `title:`) placed between the slides, and a recording
+property on the same directive takes effect with it.
 
 `logos:` takes one image path or a list of them (`logos: ["a.png", "b.png"]`)
 and sets them in a row at the `cover.logos.anchor` point of the cover,
@@ -520,7 +521,9 @@ line opening with `|`.
 - An empty cell is written with a space between its pipes, `| |`.
 - Every row carries as many cells as the header.
 - The first row is styled as a header (bold by default). `header=False` on the
-  fence, or `table.header: false`, makes it a row like the others.
+  fence, or `table.header: false`, makes it a row like the others. The
+  delimiter row stays under it: with `header=False` the row above the delimiter
+  is the first body row.
 
 A column is as wide as its widest cell, and the table is as wide as its columns:
 it does not stretch to the region. A table wider than the region narrows its
@@ -888,6 +891,11 @@ label on an arrow goes against a point of the shaft, `point_at(fraction)` on a
 `Line` or an `Arrow` (`0` is the start, `1` the end): `next_to(arrow, side)`
 measures against the arrow's whole box, which for a diagonal is the rectangle
 it spans, and leaves the label far from the shaft.
+
+The box of a span (`[word][id="w"]`) is right when the span sits on the first
+line of its text. On a later line its `get_bbox()`, `center` and `next_to`
+report the height of the first line: a label goes against a span of the first
+line, or against the whole text.
 
 ### Measuring
 
