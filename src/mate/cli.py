@@ -256,14 +256,26 @@ def _run_figure(path: Path, frontmatter: FrontMatter) -> None:
 def _declared_slide_total(doc: ParsedDocument) -> int:
     """Return the number of ``#`` headings in ``doc`` plus every
     ``> adjust slide count`` delta its slides carry: the value the slide
-    counter reaches when the deck builds."""
-    deltas = sum(
-        eval_call(block.args, lambda delta: delta)
-        for slide in doc.slides
-        for block in slide.blocks
-        if isinstance(block, MethodCall) and block.name == "adjust_slide_count"
-    )
-    return len(doc.slides) + deltas
+    counter reaches when the deck builds.
+
+    The deltas are read before the deck builds, when no ``python mate``
+    block has run: an argument that fails raises naming its line.
+    """
+    total = len(doc.slides)
+    for slide in doc.slides:
+        for block in slide.blocks:
+            if not (isinstance(block, MethodCall) and block.name == "adjust_slide_count"):
+                continue
+            try:
+                total += eval_call(block.args, lambda delta: delta)
+            except ValueError as exc:
+                error = ValueError(
+                    f"'> adjust slide count' takes a number, read before the "
+                    f"deck builds: {exc}"
+                )
+                error.deck_line = block.line
+                raise error from None
+    return total
 
 
 def _update_check_file() -> Path:

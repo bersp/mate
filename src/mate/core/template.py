@@ -46,7 +46,7 @@ from .animation import (
     interpolate_props,
     resolve_easing,
 )
-from .authoring import author_globals, eval_call, eval_props
+from .authoring import deck_namespace, eval_call, eval_props, start_deck_namespace
 from .figure import Figure
 from .registry import IDKey, id_registry
 from .directive import Directive
@@ -262,7 +262,7 @@ class PresentationTemplateBase:
         ] = []
         # The line of the deck file the block being built opens on.
         self._block_line: int | None = None
-        self._python_namespace: dict | None = None
+        start_deck_namespace(self)
 
         self._run_template_hook("setup")
         frontmatter = getattr(self, "_frontmatter", None)
@@ -757,7 +757,9 @@ class PresentationTemplateBase:
 
         The namespace exposes the public ``mate`` API plus ``self`` (this
         presentation) and persists across blocks; definitions and imports from
-        one block are visible to later ones. ``line`` is the line of the deck
+        one block are visible to later ones and to every expression the deck
+        evaluates after it (command arguments, fence options, span
+        properties). ``line`` is the line of the deck
         file the block opens on. A syntax error raises naming the block, and
         every exception leaves with ``deck_line`` set to the innermost line
         of a ``python mate`` block it passes through.
@@ -769,7 +771,7 @@ class PresentationTemplateBase:
             error.deck_line = line + (exc.lineno or 0)
             raise error from None
         try:
-            exec(code, self._python_ns())
+            exec(code, deck_namespace())
         except Exception as exc:
             exc.deck_line = [
                 deck_line
@@ -777,12 +779,6 @@ class PresentationTemplateBase:
                 if (deck_line := python_block_line(frame)) is not None
             ][-1]
             raise
-
-    def _python_ns(self) -> dict:
-        """Return the shared ``python mate`` namespace, built once."""
-        if self._python_namespace is None:
-            self._python_namespace = {**author_globals(), "self": self}
-        return self._python_namespace
 
     def run_method_call(self, name: str, args: str) -> None:
         """Invoke the method ``name`` with ``args`` evaluated as Python.

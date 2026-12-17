@@ -933,7 +933,10 @@ height, `region.left.x` the left edge).
 
 A longer construction goes in a `python mate` fence, which runs with the `mate`
 API in scope and the presentation as `self`. The namespace persists across
-fences in the deck.
+fences in the deck. A name a fence defines is visible, from the line after the
+fence on, to the arguments of a `>` command, the options of a fence and the
+properties of a span (`> vspace : gap`, `[word][color=accent]`).
+`> adjust slide count` is read before the deck builds and takes a number.
 
 ````markdown
 ```python mate
