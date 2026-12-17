@@ -278,8 +278,15 @@ class Colors:
         if _HEX_RE.fullmatch(name):
             return name
         defined = ", ".join(sorted(self._palette))
+        hint = (
+            f" A name like {name!r} comes from a template, defined once the deck "
+            "loads it: a figure file using one runs under "
+            "'mate deck.md --figure file.py'."
+            if "." in name
+            else ""
+        )
         raise ValueError(
-            f"{name!r} is not a defined color nor a hex string. "
+            f"{name!r} is not a defined color nor a hex string.{hint} "
             f"Defined colors: {defined}."
         )
 

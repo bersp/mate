@@ -1008,7 +1008,8 @@ picture: palette names resolve against the deck and ids inside the file answer t
 `> modify`. `mate deck.md --figure scene.py` runs the file as a script under
 the deck's front matter, and its `write` compiles a standalone preview against
 the deck's palette. A bare `python scene.py` runs it against the base palette,
-where a colour the front matter adds does not resolve.
+where a colour a template or the front matter adds (`flow.backdrop`, a `colors:`
+entry) does not resolve: a figure using one is previewed with `--figure`.
 
 The file runs with its own directory on `sys.path`, and a drawing shared by
 several slides lives in a builder module that each figure file imports:
