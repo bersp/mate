@@ -313,12 +313,7 @@ def _math_fragment_markup(node: Text, hidden_ids: set[int]) -> str:
         frag = f"$ {inner} $"
     else:
         frag = inner
-    frag = _wrap_transforms(node, frag)
-    if has_move:
-        # Slide coordinates are y-up, Typst's y-down: a positive shift on y
-        # takes a negative dy. `#move` offsets in place with no reflow,
-        # leaving the fragment's original slot in the equation.
-        frag = f"#box(move(dx: {node.offset.x}cm, dy: {-node.offset.y}cm)[{frag}])"
+    frag = _wrap_move(node, _wrap_transforms(node, frag))
     if node.hidden or id(node) in hidden_ids:
         return f"#hide($ {frag} $)"
     return frag
@@ -381,6 +376,19 @@ def _wrap_scale(el: Element, body: str) -> str:
 def _wrap_transforms(el: Element, body: str) -> str:
     """Apply ``el``'s visual transforms to ``body``: scale, then rotation."""
     return _wrap_rotate(el, _wrap_scale(el, body))
+
+
+def _wrap_move(el: Element, body: str) -> str:
+    """Wrap ``body`` in an in-place ``#move`` by the :attr:`offset` of an
+    ``"inline"`` ``el``; any other ``body`` is returned as it is.
+
+    Slide coordinates are y-up, Typst's y-down: a positive shift on y takes
+    a negative ``dy``. The ``#move`` draws the body displaced with no reflow,
+    leaving its slot in the line, and the ``#box`` keeps it inline.
+    """
+    if el.placement != "inline" or (el.offset.x == 0 and el.offset.y == 0):
+        return body
+    return f"#box(move(dx: {el.offset.x}cm, dy: {-el.offset.y}cm)[{body}])"
 
 
 def _transformed_size(el: Element, width: float, height: float) -> tuple[float, float]:

@@ -386,7 +386,7 @@ work inside math.
 | `max_width` | `max_width=11` (cm; narrows the measure of a block) |
 | `align` | `align="center"` (places the block in its region) |
 | `text_align` | `text_align="center"` (aligns wrapped lines inside the block) |
-| `shift` | `shift=(0.1, 0.3)` (cm) |
+| `shift` | `shift=(0.1, 0.3)` (cm; a span stays in its line, drawn displaced over its neighbours, and does not break across lines) |
 | `rotate` | `rotate=15` (degrees counterclockwise) |
 | `scale` | `scale=1.3` |
 | `id` | `id="key"` or `id=1` |

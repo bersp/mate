@@ -35,6 +35,7 @@ from .markup import (
     _wrap_align,
     _wrap_line_gap,
     _wrap_max_width,
+    _wrap_move,
     _wrap_text_attrs,
     _wrap_transforms,
 )
@@ -463,7 +464,7 @@ class TypstRenderer:
             if key not in self._leaf_markups:
                 self._leaf_markups[key] = self._leaf_body(el, hidden)
             inner = self._leaf_markups[key]
-        inner = _wrap_transforms(el, inner)
+        inner = _wrap_move(el, _wrap_transforms(el, inner))
         if hidden:
             inner = f"#hide[{inner}]"
         if not placeholder and id(el) in self._animation_labels:

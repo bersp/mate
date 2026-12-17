@@ -34,6 +34,7 @@ from .markup import (
     _wrap_align,
     _wrap_line_gap,
     _wrap_max_width,
+    _wrap_move,
     _wrap_text_attrs,
     _wrap_transforms,
 )
@@ -526,7 +527,7 @@ class TypstMeasurer:
             inner = self._render_children_with_probes(el)
         else:
             inner = _leaf_markup(el) or ""
-        inner = _wrap_transforms(el, inner)
+        inner = _wrap_move(el, _wrap_transforms(el, inner))
         if el.hidden or placeholder:
             inner = f"#hide[{inner}]"
         return inner
@@ -576,13 +577,15 @@ class TypstMeasurer:
         shifted by ``+ w/2`` to the centre; ``bbox.y`` is
         ``ancestor_top_y - h/2`` under the convention that the inline
         body's top sits at the line top of the nearest fixed ancestor.
+        An inline element's :attr:`offset`, drawn as an in-place
+        ``#move``, adds to both; the probes of its inline descendants sit
+        inside that ``#move`` and read its x already.
         Typst's ``here().y`` returns the cursor baseline rather than
         the line top, so it cannot be used directly; the line-top y is
         threaded down via ``ancestor_top_y`` instead. This is what
-        makes ``shift((0, 0))`` on an inline element a true visual
-        no-op: freezing ``_pos`` to the measured anchor point and
-        re-emitting via the same ``#place`` formula overlaps the
-        inline rendering.
+        makes ``move_to`` of an inline element to its own measured
+        anchor point a visual no-op: re-emitting it via the same
+        ``#place`` formula overlaps the inline rendering.
         :class:`Group` is special: its bbox is computed *after* the
         children are assigned, as the union of their bboxes; its own
         ``_pos`` has no rendered body to anchor.
@@ -600,9 +603,9 @@ class TypstMeasurer:
             cy = el._pos.y + (0.5 - v_mul) * h
             child_top_y = cy + h / 2
         else:
-            cx = self.xs.get(el._mid, 0.0) + w / 2
-            cy = ancestor_top_y - h / 2
-            child_top_y = ancestor_top_y
+            cx = self.xs.get(el._mid, 0.0) + w / 2 + el.offset.x
+            cy = ancestor_top_y - h / 2 + el.offset.y
+            child_top_y = ancestor_top_y + el.offset.y
         children = [] if isinstance(el, Text) and el.is_math_run else el.children
         for c in children:
             if c.placement == "omitted":

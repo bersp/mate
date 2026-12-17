@@ -220,16 +220,15 @@ class Element:
 
     Movement
     --------
-    Two mutators flip ``placement`` to ``"fixed"`` and propagate to
-    every fixed descendant so the whole subtree translates as a unit:
+    Two mutators propagate to every fixed descendant so the whole
+    subtree translates as a unit:
 
-    - :meth:`move_to(p)` writes ``_pos = p``. The visual delta is
+    - :meth:`move_to(p)` writes ``_pos = p`` and flips ``placement`` to
+      ``"fixed"``. The visual delta is
       ``p - <current visual anchor point>``.
     - :meth:`shift(d)` adds ``d`` to ``_pos`` (accumulates over
-      repeated calls). When the element is currently ``"inline"`` it
-      first *freezes* ``_pos`` to its measured anchor point so the
-      increment is taken from the flowed position; ``shift((0, 0))``
-      is then a true visual no-op.
+      repeated calls). An ``"inline"`` element stays in its line and
+      adds ``d`` to :attr:`offset` alone, drawn displaced from its slot.
 
     Both call :meth:`_translate` on every child with the same delta so
     that fixed descendants move together. ``"inline"`` children are not
@@ -458,34 +457,23 @@ class Element:
         ends up at ``+2cm`` on x). The same delta accumulates into
         :attr:`offset`, which :func:`~mate.composition.arrange.arrange` adds on
         top of the stack position; a shift carries through the ``arrange`` of a
-        region element. When the element is currently ``"inline"``, ``_pos`` is
-        first frozen to the measured anchor point so the increment is taken from
-        the flowed position; ``shift((0, 0))`` is then a true visual no-op.
-        Forces ``placement = "fixed"`` and may trigger one measurement on the
-        first call against an inline element. A fragment inside a math run
-        instead accumulates the delta into :attr:`offset` and stays in the
-        equation, where the backend renders it as an in-place ``#move``.
+        region element. An ``"inline"`` element (a span in its text, a
+        fragment inside a math run) instead accumulates the delta into
+        :attr:`offset` alone and stays in its line, where the backend renders
+        it as an in-place ``#move``: its slot keeps its width, and the
+        surrounding text does not reflow.
 
         Geometric mutator: invalidates the bbox cache of this element's tree.
         """
         delta = Vec(d)
-        # A math fragment has no independent bbox and cannot be lifted out of
-        # the equation; the accumulated offset renders as a local `#move`.
-        if self._is_math_fragment():
+        if self.placement == "inline" or self._is_math_fragment():
             self.offset = self.offset + delta
             self._invalidate_tree()
             return self
-        was_inline = self.placement == "inline"
-        if was_inline:
-            self._pos = self._current_anchor_point()
         self._pos = self._pos + delta
         self.offset = self.offset + delta
-        self.placement = "fixed"
         self._translate_children(delta)
-        if was_inline:
-            self._invalidate_tree()
-        else:
-            self._apply_translation_to_bbox_cache(delta)
+        self._apply_translation_to_bbox_cache(delta)
         return self
 
     def next_to(
