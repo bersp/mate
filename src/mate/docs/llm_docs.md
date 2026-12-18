@@ -51,6 +51,13 @@ def f(x):
     return x**2
 ```
 
+# A table
+
+| Run | Resolution | Ri |
+|:--|:-:|--:|
+| A | $512^3$ | 0.12 |
+| B | $1024^3$ | 0.25 |
+
 # A figure beside its commentary
 
 > grid : [["text", "fig"]], hgap=0.6
@@ -80,14 +87,18 @@ Text in the left cell.
 | `> draw layout` | debug overlay of the regions; remove before finishing |
 
 Span properties: `color`, `opacity`, `fontsize`, `font`, `weight`, `style`,
-`letter_spacing`, `align`, `text_align`, `shift`, `rotate`, `scale`, `id`,
-`z_order`. Fences: a code fence with `: options`, ```` ```markdown fragment : props ````,
-```` ```markdown overwrite : "id" ````, ```` ```markdown alternate ```` with `> alt`
-between variants, ```` ```python mate ```` for Python with the presentation as
-`self`. `||` inside text, math or code splits it into reveal steps.
+`letter_spacing`, `stretch`, `underline`, `strike`, `align`, `text_align`,
+`shift`, `rotate`, `scale`, `id`, `z_order`. Fences: a code fence with
+`: options`, ```` ```markdown table : options ```` around a table,
+```` ```markdown fragment : props ````, ```` ```markdown overwrite : "id" ````,
+```` ```markdown alternate ```` with `> alt` between variants,
+```` ```python mate ```` for Python with the presentation as `self`. `||`
+inside text, math, code or a table cell splits it into reveal steps, and a line
+holding only `||` between two table rows reveals the rows below it.
 
 Math is Typst: `frac(a, b)`, `a / b`, `\/` for a literal slash, `integral_0^oo`,
-`epsilon`, `->`, `"words"`, `thin`. `$$` delimiters take lines of their own.
+`epsilon`, `->`, `"words"`, `thin`. `$$` delimiters take lines of their own, and
+a dollar sign in running text is written `\$`.
 
 Coordinates are cm from the slide centre, x right and y up; a 16 x 9 slide runs
 x in [-8, 8] and y in [-4.5, 4.5], and `content` spans x [-7.3, 7.3], y
@@ -175,13 +186,9 @@ Templates written for a deck are `.py` files sitting next to the Markdown file;
 a front-matter entry resolves to a sibling `<name>.py` when one exists and to a
 built-in name otherwise. The listing names both kinds.
 
-A directive property outside the DIRECTIVES block raises at build time, with
-the block's contents in the message. One thing the listing cannot carry, read from the template file itself: the
-`<template>.<key>` keys it reads with a default it never sets.
-
-```bash
-grep -n "def \|config.get\|colors.set_multiple" <template>.py
-```
+A command outside the COMMANDS block and a directive property outside the
+DIRECTIVES block raise at build time, with the block's contents in the message. The keys and colors a template defines for
+itself (`<template>.<key>`) sit in the listing with the rest.
 
 `font_paths` in the front matter adds directories of font files to the set of
 families that resolve (section 10).
@@ -251,16 +258,21 @@ switching or writing one.
 
 The DIRECTIVES block of `mate --info deck.md` lists the properties a `#>`
 directive can carry under the loaded templates, `cover`, `title`, `subtitle`,
-`author`, `date` and `logos` from the base and the rest from the templates. A
-property that records state (a running section, a theme) builds no slide of its
-own: a section cover
-is a cover directive (`cover: True`, `title:`) placed between the slides, and a
-recording property on the same directive takes effect with it.
+`author`, `date` and `logos` from the base and the rest from the templates.
+Each property's description there says what it does: one records state (a
+running section, a theme) for the slides after it, one builds a slide of its
+own (a section divider), and some do both. A section cover is also a cover
+directive (`cover: True`, `title:`) placed between the slides, and a recording
+property on the same directive takes effect with it.
 
 `logos:` takes one image path or a list of them (`logos: ["a.png", "b.png"]`)
 and sets them in a row at the `cover.logos.anchor` point of the cover,
 `bottom-right` by default, one of the nine anchors. `cover.logos.height` and
 `cover.logos.gap` size the row, in cm.
+
+`subtitle:`, `author:` and `date:` each take one text or a list
+(`author: [Ana Pérez, Luis Gómez]`). The base cover sets one line per item;
+`flow` sets the items on one line, joined by commas.
 
 Order of the pieces:
 
@@ -268,8 +280,11 @@ Order of the pieces:
    `colors`, `font_paths`. Front-matter values override template values.
 2. **Directives** (`#>` plus a blockquote of `key: value` lines): off-slide
    instructions handed to the template between slides. A value is read as a
-   Python literal when it parses as one (`True`, `2026`) and as text otherwise;
-   the cover's lines are text either way. A property the template records (a
+   Python literal when it parses as one (`True`, `2026`), as a list when it
+   sits in brackets (`[Ana Pérez, Luis Gómez]`, the items split at the commas;
+   an item holding a comma takes quotes), and as text otherwise; the cover's
+   lines are text either way. A text that opens and ends with a bracket takes
+   quotes (`title: "[draft]"`). A property the template records (a
    running section, a theme) holds for every later slide until another
    directive changes it.
 3. **Slides**: everything from one `#` heading to the next.
@@ -289,7 +304,8 @@ literal words and leaves the markup alone.
 
 ## 4. Commands
 
-A blockquote line calls a method of the presentation:
+A blockquote line calls a command, a method the base or a loaded template
+declares for the deck:
 
 ```markdown
 > name : python, arguments=here
@@ -298,7 +314,9 @@ A blockquote line calls a method of the presentation:
 
 Spaces in the name become underscores (`> add image` calls `add_image`).
 Arguments are evaluated as Python with the whole `mate` API in scope. One line
-is one call; a blockquote can hold several.
+is one call; a blockquote can hold several. The COMMANDS block of
+`mate --info deck.md` lists every command with a line of description, the ones
+the loaded templates add last; any other name raises with that list.
 
 ### Aliases: always write the short form
 
@@ -337,7 +355,7 @@ ratio and can run past the region without a word. With neither given the image
 fills the region, all of it, and anything stacked after it lands outside. A
 video sizes the same way, on the aspect ratio of its preview.
 
-## 5. Text, math, lists, code
+## 5. Text, math, lists, code, tables
 
 ### Styling spans
 
@@ -362,11 +380,14 @@ work inside math.
 | `weight` | `weight="bold"` or `weight=600` |
 | `style` | `style="italic"` |
 | `letter_spacing` | `letter_spacing=0.15` (em) |
+| `stretch` | `stretch=75` (glyph width in percent, 50 to 200; acts in a family that ships a face of that width) |
+| `underline` | `underline=True` (a line under the words, in their color) |
+| `strike` | `strike=True` (a line through the words, in their color) |
 | `case` | `case="upper"` (transforms the words, leaves markup alone) |
 | `max_width` | `max_width=11` (cm; narrows the measure of a block) |
 | `align` | `align="center"` (places the block in its region) |
 | `text_align` | `text_align="center"` (aligns wrapped lines inside the block) |
-| `shift` | `shift=(0.1, 0.3)` (cm) |
+| `shift` | `shift=(0.1, 0.3)` (cm; a span stays in its line, drawn displaced over its neighbours, and does not break across lines) |
 | `rotate` | `rotate=15` (degrees counterclockwise) |
 | `scale` | `scale=1.3` |
 | `id` | `id="key"` or `id=1` |
@@ -434,9 +455,10 @@ An inline formula stays on one line. One wider than its line sticks out of it:
 write it as display math.
 
 Body text keeps Typst's typographic shorthands: `---` renders an em dash, `--`
-an en dash, and straight quotes turn curly. Every other character prints as
-itself, `~` included; a non-breaking space is the character U+00A0, typed into
-the text. A trailing backslash is a hard line break.
+an en dash, and straight quotes turn curly. A `$` opens inline math, and a
+dollar sign is written `\$`. Every other character prints as itself, `~`
+included; a non-breaking space is the character U+00A0, typed into the text. A
+trailing backslash is a hard line break.
 
 ### Lists
 
@@ -460,8 +482,8 @@ depends on the `Code` class the loaded template uses, and an unknown option
 raises with the full list; try one and read the error.
 
 Common options: `title`, `numbers`, `numbers_start`, `bg_color`, `fontsize`,
-`padding`, `corner_radius`, `width`, `region`, `words={"x": {"color": "red"}}`,
-`theme={"keyword": {"color": "red"}}`.
+`fontweight`, `padding`, `corner_radius`, `width`, `region`,
+`words={"x": {"color": "red"}}`, `theme={"keyword": {"color": "red"}}`.
 
 The `theme` roles are `keyword`, `string`, `comment`, `number`, `function`,
 `builtin` and `decorator`. An entry replaces that role's properties and the
@@ -473,6 +495,91 @@ fewer than seven roles leaves the missing ones unstyled.
 Inside a fence everything is verbatim except two constructs: `[body][props]`
 spans (only when the second bracket reads as keyword properties; `a[i][j]`
 stays code) and `||` reveal markers. `\||` writes a literal `||`.
+
+Inline code is a backtick span in running text. It is set in Typst's own
+monospace font and in the color of the text around it until the
+`code.inline.*` config keys say otherwise (section 10, "Fonts").
+
+### Tables
+
+A Markdown pipe table: a header row, a delimiter row, then the body rows, every
+line opening with `|`.
+
+```markdown
+| Run | Resolution | Ri |
+|:--|:-:|--:|
+| A | $512^3$ | 0.12 |
+| B | $1024^3$ | 0.25 |
+| C | | 0.40 |
+```
+
+- The delimiter row aligns each column: `:--` left, `:-:` centre, `--:` right.
+  A column given plain dashes takes `table.column_align`, left by default.
+- A cell is text like a paragraph's: emphasis, inline code, inline math,
+  `[span][props]`, and `[[props]]` for the whole cell. `\|` writes a literal
+  pipe.
+- An empty cell is written with a space between its pipes, `| |`.
+- Every row carries as many cells as the header.
+- The first row is styled as a header (bold by default). `header=False` on the
+  fence, or `table.header: false`, makes it a row like the others. The
+  delimiter row stays under it: with `header=False` the row above the delimiter
+  is the first body row.
+
+A column is as wide as its widest cell, and the table is as wide as its columns:
+it does not stretch to the region. A table wider than the region narrows its
+widest columns, whose cells wrap; the rows grow to hold them.
+
+Options go on a `markdown table` fence around the same lines, written as Python
+keywords like a code fence's:
+
+````markdown
+```markdown table : rules="grid", width="100%", stripe_color="lightest_gray"
+| Run | Resolution | Ri |
+|:--|:-:|--:|
+| A | $512^3$ | 0.12 |
+| B | $1024^3$ | 0.25 |
+```
+````
+
+| option | what it sets |
+|---|---|
+| `width` | the table's width, in cm or as `"80%"` of the region: the columns grow by equal amounts, or the widest narrow |
+| `max_width` | the widest the table gets, in cm; the region's width when left out |
+| `widths` | relative column widths, one number per column (`widths=[2, 1, 1]`); the table then spans `width`, or the region |
+| `column_align` | `"left"`, `"center"` or `"right"` for every column, or a list with one entry per column; it wins over the delimiter row |
+| `vertical_align` | `"top"`, `"center"` or `"bottom"`: where a cell shorter than its row sits |
+| `rules` | `"horizontal"` (above the table, under the header, below the table), `"rows"` (those and one between every two rows), `"grid"` (a frame and every cell boundary) or `"none"` |
+| `rule_color`, `outer_rule_width`, `inner_rule_width` | the color of the rules, and the cm width of the ones around the table and of the ones inside it |
+| `header`, `header_font`, `header_fontweight`, `header_color`, `header_bg_color` | whether the first row is a header, and its font family, weight, text color and fill |
+| `header_case` | `"upper"` or `"lower"` sets the header's words in that case, whatever the deck wrote |
+| `bg_color`, `stripe_color` | a fill behind the whole table, and one behind every second body row |
+| `corner_radius` | rounds the fills and the frame of a grid |
+| `padding_x`, `padding_y` | the cm between a cell's text and the cell's edges |
+| `font`, `fontweight`, `fontsize`, `color` | the type of the cells |
+| `region`, `align`, `id`, `z_order` | as on any block |
+
+Every option from `column_align` down to `color` has a `table.<option>` config
+key that sets it for the deck. An unknown option raises with the full list.
+
+A line holding only `||` between two rows opens a reveal step: the rows below
+it arrive one step later, each with its fill and the rule above it. A `||`
+inside a cell splits that cell, and the part after it arrives one step after
+the cell's row. The table holds its full size from the first step.
+
+````markdown
+| Run | Ri | Regime |
+|:--|--:|:--|
+| A | 0.12 | overturning |
+||
+| B | 0.25 | marginal || (the transition) |
+||
+| C | 0.40 | saturated |
+````
+
+In a `python mate` fence the same table is `self.add_table(rows, rules="grid")`,
+with `rows` a list of rows (`[["Run", "Ri"], ["A", 0.12], "||", ["B", 0.25]]`,
+a `"||"` entry being the reveal line) or the pipe text itself, and `Table(rows)`
+is the element for a drawing.
 
 ## 6. Layout
 
@@ -544,6 +651,14 @@ A note pinned near the bottom edge. [[color="dark_gray", fontsize=9]]
 
 An element added with `> add` floats at its own `pos` unless a region is named.
 
+A stacked element takes its place when the slide closes, after every
+`python mate` fence and command of the slide has run. Until then its `pos` and
+`get_bbox()` do not say where it lands, and a distance worked out from them is
+wrong. On a stacked element, `shift(d)` moves it by `d` from its place in the
+stack, and `move_to` raises. The slide title
+(`self.current_slide.title_text`) is stacked too: a template that sets it at
+given coordinates moves it in `on_slide_arranged`.
+
 ### Draw order
 
 Every element of a slide is placed on its own and the whole set is sorted
@@ -562,7 +677,8 @@ revealing never moves what is already visible.
 - `> pause` opens a step.
 - `||` inside a text, an equation or a code fence splits it into pieces that
   arrive one step at a time, with the space reserved from the start. `\||`
-  escapes it.
+  escapes it. In a table, a line holding only `||` reveals the rows below it
+  and a `||` inside a cell splits the cell (section 5, "Tables").
 - `> modify : "id", <props>` restyles or moves every element carrying that id,
   from its step onward. Several `> modify` lines on one id accumulate: each step
   shows every edit up to it. Ids are per slide; the same key is free again in
@@ -684,18 +800,20 @@ file of its own.
 | `Line(start, end)` | two points | stroke only; `stroke_width` defaults to `line.stroke_width` |
 | `Polygon(points)` | three points or more | filled and closed |
 | `Curve(segments)` | segments, the first a `MoveTo` | `MoveTo(p)`, `LineTo(p)`, `CubicTo(c1, c2, p)`, `QuadTo(c, p)`, `Close()` |
+| `Arc(r, start, sweep)` | radius, start angle, angle turned through | an open circular arc, stroke only; degrees counterclockwise from +x, a negative sweep turning clockwise, `360` the whole circle; `circle_center=` places the circle |
 | `Arrow(start, end)` | two points | `tip=` and `tail=` take `TriangleTip()`, `HookTip()` or `BarTip()`; with none given the tip is the marker `arrow.tip` names. The drawn ends stop `gap=` cm short of the points (`arrow.gap`, 0.15 by default), clear of the boxes they aim at |
-| `Text("words")` | the source string | the markup of section 5 works here |
-| `Image("f.png")` | the path | `width=` / `height=` in cm, `crop=(x, y, w, h)` in fractions of the file |
+| `Text("words")` | the source string | the markup of section 5 works here; `weight=`, `style=`, `letter_spacing=`, `stretch=`, `underline=True` and `strike=True` are keywords |
+| `Image("f.png")` | the path | `width=` / `height=` in cm, `crop=(x, y, w, h)` in fractions of the file, `corner_radius=` as on a `Rectangle` (it clips the picture and leaves its box alone) |
 | `Video("clip.mp4")` | the path | `width=` / `height=` in cm, `preview=` and the playback options of section 9 ("Videos") |
 | `Group([...])` | the children | takes `anchor=` and `align=`, never `pos=` |
+| `Table(rows)` | a list of rows, or the pipe text | the options of section 5 ("Tables") as keywords, `width` and `max_width` in cm; placed like a `Group` |
 | `VSpace(h)`, `HSpace(w)` | the size in cm | draws nothing and holds a box |
 
 `Rectangle`, `Circle`, `Ellipse`, `Text`, `Image` and `Video` sit at a `pos=` with an
-`anchor=`, one of the nine names in section 6. `Line`, `Polygon`, `Curve` and
-`Arrow` carry their geometry as points in the frame they are added to and take
-neither: the points are the position, and `move_to` relocates one. Every element
-takes `id=` and `z_order=`.
+`anchor=`, one of the nine names in section 6. `Line`, `Polygon`, `Curve`, `Arc`
+and `Arrow` carry their geometry as points in the frame they are added to and
+take neither: the points are the position, and `move_to` relocates one. Every
+element takes `id=` and `z_order=`.
 
 ### Style
 
@@ -712,9 +830,9 @@ takes `id=` and `z_order=`.
 
 The default is a solid black fill with no stroke; an outline is
 `fill_opacity=0, stroke_width=0.05`. `Line` and `Arrow` fill nothing and take
-the stroke fields alone. A `Curve` with no `Close()` is a line too: it fills
-nothing unless given a fill, and it is stroked at `line.stroke_width` unless
-given a `stroke_width`. Every field in the table is a constructor keyword;
+the stroke fields alone. A `Curve` with no `Close()` is a line too, an `Arc`
+included: it fills nothing unless given a fill, and it is stroked at
+`line.stroke_width` unless given a `stroke_width`. Every field in the table is a constructor keyword;
 the calls in the Placing table below are methods on the built element
 (`Rectangle(3, 1, fill_color="red").rotate(15)`), and `color=` is a span
 property, not a keyword (section 11).
@@ -736,13 +854,20 @@ optionally paired with a position:
 ```python
 Gradient.linear("accent", "white", angle=45)
 Gradient.radial(("white", 0), ("black", "80%"), center=(0.5, 0.5), radius=0.6)
+Gradient.radial("white", "black", focal_center=(0.35, 0.35), focal_radius=0.05)
+Gradient.conic("red", "blue", "red", center=(0.5, 0.5), angle=90)
 ```
+
+Centres and radii are fractions of the element's box. A radial gradient shows
+its first stop on the circle of `focal_radius` around `focal_center`, which lies
+inside the gradient's own circle. A conic gradient sweeps around `center`,
+turned by `angle`; repeating the first stop at the end closes it without a seam.
 
 ### Placing
 
 | call | what it does |
 |---|---|
-| `move_to(p)` | puts the element's anchor point at `p`, the subtree following |
+| `move_to(p)` | puts the element's anchor point at `p`, the subtree following; raises on a stacked element before the slide closes |
 | `shift(d)` | translates by `d`, accumulating over calls and surviving a region's `arrange` |
 | `next_to(target, side, align=, gap=)` | puts this box against another element's box, or against a point |
 | `set_anchor(a)` | changes which point of the box sits at `pos` |
@@ -766,6 +891,11 @@ label on an arrow goes against a point of the shaft, `point_at(fraction)` on a
 `Line` or an `Arrow` (`0` is the start, `1` the end): `next_to(arrow, side)`
 measures against the arrow's whole box, which for a diagonal is the rectangle
 it spans, and leaves the label far from the shaft.
+
+The box of a span (`[word][id="w"]`) is right when the span sits on the first
+line of its text. On a later line its `get_bbox()`, `center` and `next_to`
+report the height of the first line: a label goes against a span of the first
+line, or against the whole text.
 
 ### Measuring
 
@@ -819,7 +949,10 @@ height, `region.left.x` the left edge).
 
 A longer construction goes in a `python mate` fence, which runs with the `mate`
 API in scope and the presentation as `self`. The namespace persists across
-fences in the deck.
+fences in the deck. A name a fence defines is visible, from the line after the
+fence on, to the arguments of a `>` command, the options of a fence and the
+properties of a span (`> vspace : gap`, `[word][color=accent]`).
+`> adjust slide count` is read before the deck builds and takes a number.
 
 ````markdown
 ```python mate
@@ -852,8 +985,10 @@ The two lines above differ in reach:
   slide.
 - A region's anchor, size or gap is read when the slide is arranged, at the end
   of the slide: the change applies to the whole slide, content above the fence
-  included. A paragraph takes its wrap width and line gap from the region when
-  it is added, and those follow the fence. The anchor resets when the next
+  included. A paragraph takes its wrap width from the region when it is added:
+  a width set in the fence reaches the paragraphs after it. The gap between a
+  paragraph's wrapped lines is the `text.line_gap` config value, apart from the
+  region's gap. The anchor resets when the next
   slide opens (`set_anchor_default` makes it the deck's default instead); size
   and gap hold for the rest of the deck. Write the old value back when the
   change is meant for one slide.
@@ -881,7 +1016,8 @@ picture: palette names resolve against the deck and ids inside the file answer t
 `> modify`. `mate deck.md --figure scene.py` runs the file as a script under
 the deck's front matter, and its `write` compiles a standalone preview against
 the deck's palette. A bare `python scene.py` runs it against the base palette,
-where a colour the front matter adds does not resolve.
+where a colour a template or the front matter adds (`flow.backdrop`, a `colors:`
+entry) does not resolve: a figure using one is previewed with `--figure`.
 
 The file runs with its own directory on `sys.path`, and a drawing shared by
 several slides lives in a builder module that each figure file imports:
@@ -1038,7 +1174,7 @@ default, each naming the slide as the deck builds:
 | key | what it reports |
 |---|---|
 | `warn.overflow` | a region holding more than it fits |
-| `warn.collisions` | two drawn boxes crossing: a label over a stroke, a label over a label. The pairs of shapes with no text and no id are counted on one line per slide |
+| `warn.collisions` | two drawn boxes crossing: a label over a stroke, a label over a label, a shape with an id over another. Two shapes with no text and no id are layers of a drawing and are not compared |
 | `warn.widows` | a paragraph whose last line carries `warn.widow_min_words` words or fewer (2 by default); a paragraph narrower than half the slide (a grid column) is left out |
 
 `mate deck.md --warn` turns on all three for one build, which is how to run them
@@ -1050,11 +1186,16 @@ config:
 ```
 
 The collision report compares bounding boxes, except for a line and an open
-arrow marker, which count by their strokes: a diagonal arrow reports against a
-box its shaft or a wing enters, not against every box its span covers. A box
+path (an `Arc`, an open arrow marker), which count by their strokes, and an
+`Ellipse` or a `Circle`, which counts by its outline: a diagonal arrow reports against a
+box its shaft or a wing enters, not against every box its span covers, and a
+label in the corner of an ellipse's box, clear of the curve, is not reported.
+Against a shape or a line, a text counts from the top of its highest glyph to
+the bottom of its lowest, descenders and subscripts included. A box
 holding another (a label inside a shape, the slide background) is never
 reported, and everything the template's `background()` draws is left out of
-the check, footer rules included. An arrow meeting a box very obliquely can
+the check, footer rules included. The cells, rules and fills of one table are
+never reported against each other. An arrow meeting a box very obliquely can
 still touch it with the far wing; `gap=` on that arrow moves it clear. The widow report reads the
 prose: titles, covers, code, equations and a paragraph broken by hand are left
 out. A reported widow is fixed by rewording the paragraph; where rewording
@@ -1247,9 +1388,15 @@ colors:
 ---
 ```
 
-An undefined key raises and the message lists every defined one. A template also
-publishes keys in its own namespace (`<template>.<prop>`), which the front matter
-can set.
+An undefined key raises, and the message lists the defined keys of its
+namespace, or every defined key when that namespace has none. A template defines keys in its own namespace (`<template>.<prop>`),
+which the front matter sets like any other; a key under that namespace that the
+template does not define raises too.
+
+A title too tall for the `title` region is set smaller until the region's
+stack fits, down to `title.fit_min_scale` (0.6) of its size; the subtitle and
+any other line of the region keep their size. `title.fit: false` keeps every
+title at `title.fontsize`.
 
 ### Fonts
 
@@ -1265,9 +1412,29 @@ config:
   math.font: New Computer Modern Math
 ```
 
-Every role but `code` also carries `<role>.fontweight`, which takes `"regular"`,
-`"bold"` or a number (`700`). A single word or line takes `font=` in a span
-(section 5) and leaves the deck alone.
+`math.font` sets every formula of the deck, inline and display, and takes a
+math font: `Libertinus Math` by default, or `New Computer Modern Math`. A
+`font=` span around a formula changes the text around it and leaves the formula
+in `math.font`.
+
+Every role also carries `<role>.fontweight`, which takes `"regular"`, `"bold"`
+or a number (`700`): `text.fontweight` is the weight of the body text and
+`code.fontweight` that of code blocks. A single word or line takes `font=` in a
+span (section 5) and leaves the deck alone.
+
+Inline code has three keys of its own, each `None` by default:
+`code.inline.font` (Typst's monospace font at `None`), `code.inline.color` (the
+color of the text around it at `None`) and `code.inline.bg_color`, which sets
+the span on a filled box with rounded corners. A text takes the two colors the
+keys name when it is built; the font is the one the key holds when the deck is
+compiled.
+
+```yaml
+config:
+  code.inline.font: DejaVu Sans Mono
+  code.inline.color: red
+  code.inline.bg_color: lightest_gray
+```
 
 The FONTS block of `mate --info` is the whole set of families that resolve, and
 naming one outside it raises at build time with the set listed. `font_paths`
@@ -1277,6 +1444,12 @@ adds directories of font files (`.ttf`, `.otf`) to that set, expanding a leading
 ```yaml
 font_paths: [~/.local/share/fonts, ./assets/fonts]
 ```
+
+A family draws the weights it has files for. Give it one static file per weight
+(`Family-Regular.ttf`, `Family-Bold.ttf`, ...): a variable font file
+(`Family[wght].ttf`, `Family-VariableFont_wght.ttf`) renders at its default
+weight whatever weight is asked, and a weight with no file of its own comes out
+as the nearest one the family has.
 
 A font a template names is a config value like any other: the front matter
 overrides it without touching the template.
@@ -1375,6 +1548,11 @@ Rules that come from the machinery:
   name (`my_template.accent`), which lets a deck re-tint them and keeps stacked
   templates from colliding. The template name cannot collide with a core config
   namespace.
+- A config key exists once `setup()` sets it: `config.set_multiple({"my_template.rule_width": 0.05})`
+  defines the key with its default, the front matter overrides it, and
+  `config.get("my_template.rule_width")` reads it. `config.get` takes the key
+  alone and raises on one that nothing defines, as does a front matter naming
+  it.
 - Config values that are colors take palette names, not hex. Hex literals belong
   in the palette declaration.
 - A template overrides only what it exists to change. The rest is inherited: do
@@ -1385,6 +1563,11 @@ Rules that come from the machinery:
   attribute, `directive_properties = {"section": "the running section"}`, one
   line of description each. `mate --info` lists them, and a deck naming a
   property no template declares raises before `on_directive` runs.
+- The methods a `> command` line calls are declared the same way, in
+  `commands = {"dark_slide": "give this slide the dark backdrop"}`: the method
+  name and one line of description. A deck line naming an undeclared method
+  raises. Hooks and helpers stay undeclared, and a `python mate` fence calls any
+  method through `self`.
 - The `h3` to `h6` roles carry their own `.font`, `.fontsize` and `.color` and
   do not follow `text.*` or `title.*`: a template that changes the deck's type
   sets them too, or an in-body heading comes out in the base family.
@@ -1396,17 +1579,27 @@ Hooks worth knowing, all optional:
 | `setup` | colors, config keys, bullet symbols (`self.bullet_symbols["name"] = builder`) |
 | `build_layout` | replace the region map |
 | `setup_layout` | adjust or extend the regions built by `build_layout` |
-| `background` | the element drawn behind every slide (branch on `self.current_slide.is_cover`, or on state the template records for a slide kind of its own). A backdrop that is the same on every slide of a kind is built once and returned again: a `functools.cache`d method keyed by the slide kind, as in `flow` |
+| `on_slide_start` | runs when a slide opens, before its title and content: reset the state that lasts one slide, give the regions the geometry this slide is laid out in |
+| `background` | the element drawn behind every slide (branch on `self.current_slide.is_cover`, or on state the template records for a slide kind of its own). It is built when the slide closes. A backdrop that is the same on every slide of a kind is built once and returned again: a `functools.cache`d method keyed by the slide kind, as in `flow` |
+| `on_slide_arranged` | runs when a slide closes, once every region is arranged: read where the content landed and add what depends on it |
 | `add_title` | the title design (an eyebrow line, uppercase, tracking) |
-| `add_cover` | the cover design, from `title` and the directive properties |
+| `add_cover` | the cover design, from `title` and the directive properties, each a text or a list of texts |
 | `add_footer` | builds and returns the footer group; the slide places it on its first step at `end_slide`. `footer.show` draws it, `footer.show_total` appends `/<total>`, and the `footer.font`, `.fontsize`, `.fontweight` and `.color` keys style the page number |
 | `on_directive` | act on `#>` properties: a running section, a theme switch, a section cover |
 | `add_code` | build a `Code` subclass instead of the default block |
+| `add_table` | build a `Table` subclass instead of the default table |
 
-Every public method is callable from the deck as a command: a new command is a
-method.
+`setup`, `setup_layout`, `on_slide_start` and `on_slide_arranged` run in every
+template of the stack, the earliest-listed one last; the others are ordinary
+methods, where the earliest-listed definition is the one that runs.
+
+A new command is a method named in the template's `commands`:
 
 ```python
+    commands = {
+        "full_center_layout": "make the full-slide region active, centered",
+    }
+
     def full_center_layout(self) -> None:
         """Make the full-slide region active, centered."""
         self.layout.set_active("full_with_margins").set_anchor("center")
@@ -1417,7 +1610,8 @@ method.
 ```
 
 A command that adds content resolves its region, sizes against it, and adds
-the element to the slide and to the region's stack:
+the element to the slide and to the region's stack. Each command of the
+template has its entry in `commands`:
 
 ```python
     def callout(self, text: str, region: str = "active") -> Group:
@@ -1505,12 +1699,134 @@ duplicated by hand needs: the copy takes the number of the original and the
 total follows, with no reveal machinery involved. The `super()` call keeps the base behaviour, which handles
 `cover: True` and ignores every property no template reads.
 
+What `on_directive` records on `self` holds until another directive changes it:
+a running section stays for every later slide. State that lasts one slide is
+reset in `on_slide_start`, which runs for every slide, a cover and a slide the
+template builds itself included.
+
+Two hooks frame each slide, and `background()` runs between them, when the
+slide closes:
+
+```python
+    def on_slide_start(self) -> None:
+        """Open every slide on the light backdrop."""
+        self._dark = False
+
+    def dark_slide(self) -> None:
+        """Give this slide the dark backdrop."""
+        self._dark = True
+
+    def background(self) -> Rectangle:
+        """Return the backdrop the slide's commands chose."""
+        color = "my_template.ink" if self._dark else "my_template.paper"
+        return Rectangle(config.slide_width, config.slide_height, fill_color=color)
+
+    def on_slide_arranged(self) -> None:
+        """Draw a rule under the title block, wherever it ends."""
+        region = self.layout.get("title")
+        if not region.elements:
+            return
+        _, y, _, height = region.elements[-1].get_bbox()
+        self.current_slide.add(
+            Rectangle(
+                1.0,
+                config.get("my_template.rule_width"),
+                fill_color="my_template.accent",
+                pos=(region.left.x, y - height / 2 - 0.2),
+                anchor="top-left",
+            )
+        )
+```
+
+```markdown
+# A slide on the dark backdrop
+
+> dark slide
+```
+
+- `on_slide_start` runs once the slide is open and numbered, with the active
+  region and the region anchors back to their defaults, before the title and
+  any content. It is where a region gets the geometry of this slide.
+- `background()` is called when the slide closes, with everything the slide's
+  commands set in place: `> dark slide` anywhere in the slide chooses its
+  backdrop. A command that changes a region's size, or a config value text and
+  colors are built from, comes before the content it is meant for: a paragraph
+  reads its wrap width and its config when it is added. Such a command opens
+  with `self.check_first_line("dark slide")`, which raises when the slide
+  already holds anything besides its title. The title is built before the
+  slide's first line runs: a command that changes what the title is built from
+  (the width of the `title` region, a color, a font size) ends with
+  `self.rebuild_title()`, which removes the title and runs `add_title` again.
+- `on_slide_arranged` runs after the regions are arranged, where `get_bbox()`
+  returns final positions. An element added from it carries its own `pos`, is
+  stacked by no region, and shows on every page of the slide, like the footer.
+  `region.elements` lists what a region stacked on this slide.
+
+A cover or section title of any length keeps to its band with
+`fit_text_height(texts, height)`. It sets the texts smaller by one common scale
+until their heights add up to `height` cm or less, down to
+`title.fit_min_scale` (or a `min_scale=` of the call), and returns the scale.
+Give each text its `max_width` first, call it, then place the texts:
+
+```python
+    def add_cover(self, title: str, **props: str | list[str]) -> Group:
+        """Build the cover: the title in a band 3 cm tall, the authors under it."""
+        region = self.layout.get("full_with_margins")
+        title_el = Text(
+            title,
+            font=config.get("cover.title.font"),
+            fontsize=config.get("cover.title.fontsize"),
+            weight=config.get("cover.title.fontweight"),
+            max_width=region.width,
+            pos=(region.left.x, 0),
+            anchor="bottom-left",
+        )
+        self.fit_text_height([title_el], 3.0)
+        members = Group([title_el])
+        authors = props.get("author", [])
+        authors = [authors] if isinstance(authors, str) else authors
+        if authors:
+            members.add(
+                Text(", ".join(authors), pos=(region.left.x, -0.5), anchor="top-left")
+            )
+        self.current_slide.add(members)
+        return members
+```
+
+A cover property arrives as a text, or as a list of texts when the deck wrote a
+list (`author: ["Ana Pérez", "Luis Gómez"]`): `add_cover` handles both.
+`self.cover_logos(logos, frame)` returns the `logos:` images set in a row inside
+a `Region`, ready to add. The titles of the slides go through the same fit on
+their own, against the `title` region (`title.fit`). The fit shrinks the title
+alone, and the other elements of the region keep their size. The title is
+`slide.title_text`, or the first `Text` the `title` region stacks when
+`add_title` set none: an `add_title` that stacks a text above the title (a
+section line) sets `slide.title_text = title`.
+
+Helpers a template's own content methods build on:
+
+| helper | what it gives |
+|---|---|
+| `self.resolve_region(name)`, `self.content_indent` | the region a call lands in and the ambient indent, as in `callout` above |
+| `self.resolve_picture_extents(width, height, region, natural_picture)` | the cm width and height of a picture from the `width` / `height` a command received (cm or `"<n>%"`); `natural_picture` builds the picture at its natural size and is called when neither is given |
+| `self.resolve_picture_extent(value, extent)` | one such value in cm, a `"<n>%"` string read against `extent` |
+| `check_placement_options("add card", floating, options)` | raises when `pos` or `anchor` is among `options` and `floating` is off; imported from `mate.core.template` |
+| `self.check_first_line("dark slide")` | raises when the slide holds anything besides its title: the opening of a command that goes on the slide's first line |
+| `self.rebuild_title()` | removes the slide's title and runs `add_title` again, for a first-line command that changes what the title is built from |
+| `self.list_level`, `self.bullet_for_level(level)` | the nesting level of the list being rendered (0 outside a list) and the `list.bullet.symbols` entry of a level |
+| `self.make_bullet(symbol, color)` | the bullet element, unplaced, and its width in cm |
+| `self.add_list_item(item, symbol=None, spacing=None)` | one parsed `ListItem` rendered as the deck renders it, with another symbol or gap |
+| `self.cap_height()` | the height in cm of a capital in the body font, which is the height of one line of body text |
+| `mono_metrics(font, fontsize, fontweight)` | the advance width and cap height in cm of one character of a monospace font; imported from `mate.elements.code` |
+
 To restyle code blocks, subclass `Code`, replace `build()`, and override
 `add_code` to instantiate it. `build()` owns the whole geometry and returns every
 element the block draws, in a frame whose origin is the block's top-left corner,
 which makes copying it the way to start: take the whole method from
 `elements/code.py`, or from a built-in template that already subclasses `Code`,
-paste it into the deck's template and edit the copy.
+paste it into the deck's template and edit the copy. A line of code is a
+`Text(None, ...)` that takes the styled runs of the line as its children:
+`text_line.take_children(leaves)`.
 
 ```python
     def add_code(self, source, language="", options="", region="active", **code_kwargs):
@@ -1526,6 +1842,63 @@ paste it into the deck's template and edit the copy.
 
 Passing the subclass to `resolve_code_options` makes its own constructor
 parameters valid fence options.
+
+Tables are restyled from the `table.*` keys first: rules, colors, fills,
+padding and type are all config values a `setup()` sets.
+
+```python
+        config.set_multiple(
+            {
+                "table.rules": "rows",
+                "table.rule_color": "my_template.accent",
+                "table.header_color": "my_template.accent",
+                "table.stripe_color": "my_template.paper",
+                "table.padding_y": 0.25,
+            }
+        )
+```
+
+A look the keys do not reach is a `Table` subclass. `build()` returns every
+element the table draws and is made of three methods, each returning a list:
+`build_fills()`, `build_rules()` and `build_cells()`. Override the one that
+changes. They work in a frame whose origin is the table's top-left corner, from
+what the table has already sized: `self.column_edges` (the x of every column
+boundary, from 0 to the table's width), `self.row_edges` (the y of every row
+boundary, from 0 down to minus its height), `self.cells` (the cell texts row by
+row, `None` for an empty cell) and the resolved options (`self.rule_color`,
+`self.header`, ...).
+
+```python
+class MyTable(Table):
+    def build_rules(self) -> list:
+        """Draw one accent rule under the header row."""
+        y = self.row_edges[1]
+        return [
+            Line(
+                (0, y),
+                (self.column_edges[-1], y),
+                stroke_color="my_template.accent",
+                stroke_width=config.get("my_template.rule_width"),
+            )
+        ]
+```
+
+```python
+    def add_table(self, rows, options="", region="active", **table_kwargs):
+        target_region, kwargs = self.resolve_table_options(
+            options, region, table_kwargs, MyTable
+        )
+        el = MyTable(rows, **kwargs)
+        el.indent = self.content_indent
+        self.current_slide.add(el)
+        target_region.add(el)
+        return el
+```
+
+A piece that arrives with its row on a `||` reveal is appended to that row's
+segment, `self.reveal_segments[self.row_segments[row]].append(piece)`; a piece
+left out of the segments shows from the first step. The methods in
+`elements/table.py` are the ones to copy from.
 
 ### A template for this deck
 
@@ -1618,11 +1991,24 @@ These are the ones to check by reading the file and the rendered pages.
   on the page.
 - **`> modify`, `> animate` and `> mask image` apply from the reveal step of the call
   onward**; placed before their `> pause`, they land a step early.
-- **A long title wraps and grows downward.** A title wraps at the width of the
-  `title` region (14.6 cm by default, or what `title.max_width` sets), and every
-  extra line pushes the title block toward the content, which does not move out
-  of the way. Shorten the title, move the second half to `##`, or lower
-  `title.fontsize`.
+- **A long title wraps and is set smaller.** A title wraps at the width of the
+  `title` region (14.6 cm by default, or what `title.max_width` sets), and when
+  the title block is taller than that region (2 cm by default) the title
+  shrinks until the block fits, the subtitle keeping its size, down
+  to `title.fit_min_scale` of its size: the slide's title comes out smaller than
+  its neighbours', and past that floor it runs into the content, which does not
+  move out of the way. Shorten the title or move the second half to `##`.
+- **A `$` in body text opens math.** Two of them in one paragraph
+  (`from $5 to $10`) set what lies between as a formula, or stop the build with
+  a Typst error when it is not one. A dollar sign is written `\$`.
+- **A table row without its leading `|` is not a row.** A table is a run of
+  lines that each open with `|`: a header written `A | B` gives a paragraph of
+  pipes, and a body row missing its first pipe ends the table and becomes a
+  paragraph under it.
+- **A variable font ignores weights.** A family loaded from one variable file
+  draws every `weight=` and `.fontweight` at the file's default weight. Bold
+  text coming out regular is a family that needs a static file for that weight
+  (section 10, "Fonts").
 - **Blank lines between list items change nothing.** Items stack with the
   region's gap; `> vspace` is what opens space.
 - **A hex string works anywhere a color does**, and putting one in slide content
@@ -1636,6 +2022,11 @@ These are the ones to check by reading the file and the rendered pages.
   blockquote on their own and need no blank line.
 - **A `#>` directive property no loaded template declares raises**, listing
   the declared ones. The DIRECTIVES block of `mate --info` is that list.
+- **A `> command` no loaded template declares raises**, listing the declared
+  ones. The COMMANDS block of `mate --info` is that list.
+- **An empty table cell written `||` raises.** `||` is the reveal marker, in a
+  table too: the cells on either side of it read as one, and the error counts
+  the cells of that row against the header's. Write the empty cell `| |`.
 - **`> alt` outside a `markdown alternate` body raises.**
 - **`> modify` or `> animate` on an element already replaced raises.** After a
   `markdown overwrite` or once the next `> alt` variant shows, edit what
@@ -1676,8 +2067,9 @@ These are the ones to check by reading the file and the rendered pages.
   an oversized image is the usual cause and it takes the caption with it.
 - The images rendered with `--png` are deleted, unless the user asked for
   them.
-- Every `$$` delimiter sits on a line of its own, and no `||` sits inside an
-  emphasis pair.
+- Every `$$` delimiter sits on a line of its own, no `||` sits inside an
+  emphasis pair, and every dollar sign meant as one is written `\$`.
+- Every table row opens with `|`, and an empty cell is `| |`.
 - Colors are palette names; hex values live in the front matter or in the
   template's palette.
 - The build was run once with `--warn` and what it reported was read.

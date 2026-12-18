@@ -15,6 +15,7 @@ from .core import (
     measure_all,
 )
 from .elements import (
+    Arc,
     Arrow,
     ArrowTip,
     BarTip,
@@ -36,6 +37,7 @@ from .elements import (
     Polygon,
     QuadTo,
     Rectangle,
+    Table,
     Text,
     TriangleTip,
     VSpace,
@@ -54,6 +56,7 @@ __all__ = [
     "Presentation",
     "Slide",
     "Snapshot",
+    "Arc",
     "Arrow",
     "ArrowTip",
     "BarTip",
@@ -75,6 +78,7 @@ __all__ = [
     "Polygon",
     "QuadTo",
     "Rectangle",
+    "Table",
     "Text",
     "TriangleTip",
     "VSpace",

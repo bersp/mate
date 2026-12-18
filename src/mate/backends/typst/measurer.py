@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 import typst
 
 from ...cache import CACHE_DIR
+from ...config import config
 from ...core.element import anchor_offsets, union_bbox
 from ...elements.group import Group
 from ...elements.image import Image
@@ -33,6 +34,7 @@ from .markup import (
     _wrap_align,
     _wrap_line_gap,
     _wrap_max_width,
+    _wrap_move,
     _wrap_text_attrs,
     _wrap_transforms,
 )
@@ -167,7 +169,8 @@ def _size_cache_key(
 class MeasureCache:
     """Persistent content-addressed store of isolated element sizes.
 
-    Maps a :func:`_size_cache_key` to a measured ``(w, h)``. A hit lets the
+    Maps a :func:`_size_cache_key` to a measured ``(w, h)``, or to the reach
+    of a text's ink past its box that :func:`measure_ink_edges` returns. A hit lets the
     measurer skip emitting that element's ``measure(...)`` record, and when no
     record is left to emit, the whole Typst query is skipped. The file is
     rewritten on interpreter exit with exactly the keys touched this run, so it
@@ -227,6 +230,63 @@ def _measure_cache() -> MeasureCache:
     if _MEASURE_CACHE is None:
         _MEASURE_CACHE = MeasureCache()
     return _MEASURE_CACHE
+
+
+def measure_ink_edges(texts: list[Text]) -> dict[int, tuple[float, float]]:
+    """Return how far the ink of each of ``texts`` reaches past its box, by ``id()``.
+
+    The box of a text runs from the cap height of its first line to the
+    baseline of its last. Each value is ``(above, below)`` in cm, before the
+    text's own transforms: how far the ink rises above the box's top edge and
+    how far it hangs below its bottom edge, negative for ink that stops short
+    of the edge (a lowercase line, a formula with no ascender). Typst
+    measures each text again with ``top-edge`` and ``bottom-edge`` set to its
+    glyph bounds; the results share the size cache, and a fully cached call
+    runs no query.
+    """
+    cache = _measure_cache()
+    font_signature = _font_signature()
+    preamble = _preamble()
+    edges: dict[int, tuple[float, float]] = {}
+    keys: dict[int, str] = {}
+    records: list[str] = []
+    for index, text in enumerate(texts):
+        body = _bare(text, transforms=False)
+        top = f'[#set text(top-edge: "bounds");{body}]'
+        both = f'[#set text(top-edge: "bounds", bottom-edge: "bounds");{body}]'
+        key = _size_cache_key(top + both, font_signature, preamble, "")
+        cached = cache.get(key)
+        if cached is not None:
+            edges[id(text)] = cached
+            continue
+        keys[index] = key
+        records.append(
+            f"  #metadata((id: {index}, box: measure([{body}]).height/1cm, "
+            f"top: measure({top}).height/1cm, "
+            f"both: measure({both}).height/1cm))<bbox>"
+        )
+    if not records:
+        return edges
+    source = "\n".join(
+        [preamble + "#set page(margin: 0cm)", "#context [", *records, "]", ""]
+    )
+    try:
+        out = typst.query(
+            source.encode("utf-8"),
+            "<bbox>",
+            field="value",
+            ignore_system_fonts=True,
+            font_paths=_font_paths(),
+            root="/",
+        )
+    except RuntimeError as exc:
+        raise TypstError(_format_typst_error(None, _typst_diagnostics(exc))) from None
+    for record in json.loads(out):
+        index = record["id"]
+        reach = (record["top"] - record["box"], record["both"] - record["top"])
+        edges[id(texts[index])] = reach
+        cache.put(keys[index], reach)
+    return edges
 
 
 def needs_inline_x(elements: list[Element]) -> bool:
@@ -343,9 +403,12 @@ class TypstMeasurer:
         for el in self.roots:
             self._collect(el)
 
-        _assert_fonts_available(
-            {el.font for el in self.elements.values() if isinstance(el, Text)}
-        )
+        fonts = {el.font for el in self.elements.values() if isinstance(el, Text)}
+        fonts.add(config.get("math.font"))
+        inline_code_font = config.get("code.inline.font")
+        if inline_code_font is not None:
+            fonts.add(inline_code_font)
+        _assert_fonts_available(fonts)
 
         # An element with an intrinsic size takes it from its own geometry.
         # Every other isolated size is served from the persistent cache; only
@@ -522,7 +585,7 @@ class TypstMeasurer:
             inner = self._render_children_with_probes(el)
         else:
             inner = _leaf_markup(el) or ""
-        inner = _wrap_transforms(el, inner)
+        inner = _wrap_move(el, _wrap_transforms(el, inner))
         if el.hidden or placeholder:
             inner = f"#hide[{inner}]"
         return inner
@@ -572,13 +635,15 @@ class TypstMeasurer:
         shifted by ``+ w/2`` to the centre; ``bbox.y`` is
         ``ancestor_top_y - h/2`` under the convention that the inline
         body's top sits at the line top of the nearest fixed ancestor.
+        An inline element's :attr:`offset`, drawn as an in-place
+        ``#move``, adds to both; the probes of its inline descendants sit
+        inside that ``#move`` and read its x already.
         Typst's ``here().y`` returns the cursor baseline rather than
         the line top, so it cannot be used directly; the line-top y is
         threaded down via ``ancestor_top_y`` instead. This is what
-        makes ``shift((0, 0))`` on an inline element a true visual
-        no-op: freezing ``_pos`` to the measured anchor point and
-        re-emitting via the same ``#place`` formula overlaps the
-        inline rendering.
+        makes ``move_to`` of an inline element to its own measured
+        anchor point a visual no-op: re-emitting it via the same
+        ``#place`` formula overlaps the inline rendering.
         :class:`Group` is special: its bbox is computed *after* the
         children are assigned, as the union of their bboxes; its own
         ``_pos`` has no rendered body to anchor.
@@ -596,9 +661,9 @@ class TypstMeasurer:
             cy = el._pos.y + (0.5 - v_mul) * h
             child_top_y = cy + h / 2
         else:
-            cx = self.xs.get(el._mid, 0.0) + w / 2
-            cy = ancestor_top_y - h / 2
-            child_top_y = ancestor_top_y
+            cx = self.xs.get(el._mid, 0.0) + w / 2 + el.offset.x
+            cy = ancestor_top_y - h / 2 + el.offset.y
+            child_top_y = ancestor_top_y + el.offset.y
         children = [] if isinstance(el, Text) and el.is_math_run else el.children
         for c in children:
             if c.placement == "omitted":

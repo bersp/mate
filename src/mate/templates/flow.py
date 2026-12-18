@@ -130,10 +130,17 @@ class PresentationTemplate(PresentationTemplateBase):
 
     def add_cover(self, title: str, **props: str | list[str]) -> Group:
         """Build the cover: an optional subtitle, the title, an accent rule, the
-        author and date on one line, and the logos."""
+        author and date on one line, and the logos. A list for ``subtitle``,
+        ``author`` or ``date`` is set as its items joined by ``", "``."""
         W, H = config.slide_width, config.slide_height
         left_x = -W / 2 + 1.15
-        subtitle = props.get("subtitle")
+        # The items of a list share one line.
+        lines = {
+            key: value if isinstance(value, str) else ", ".join(value)
+            for key, value in props.items()
+            if key != "logos"
+        }
+        subtitle = lines.get("subtitle")
 
         stack = []
         if subtitle:
@@ -164,8 +171,8 @@ class PresentationTemplate(PresentationTemplateBase):
         logos = props.get("logos")
         if logos is not None:
             frame = Region.from_vertices((left_x, H / 2 - 0.9), (-left_x, -H / 2 + 0.9))
-            elements += self._cover_logos(logos, frame)
-        meta =[part for part in (props.get("author"), props.get("date")) if part]
+            elements += self.cover_logos(logos, frame)
+        meta = [part for part in (lines.get("author"), lines.get("date")) if part]
         if meta:
             elements.append(
                 Text(
@@ -216,6 +223,7 @@ class PresentationTemplate(PresentationTemplateBase):
             )
             title_region.add(title)
             members.add(title)
+            slide.title_text = title
 
         if slide.subtitle is not None:
             subtitle_width = config.get("subtitle.max_width")

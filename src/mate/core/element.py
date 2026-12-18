@@ -220,16 +220,15 @@ class Element:
 
     Movement
     --------
-    Two mutators flip ``placement`` to ``"fixed"`` and propagate to
-    every fixed descendant so the whole subtree translates as a unit:
+    Two mutators propagate to every fixed descendant so the whole
+    subtree translates as a unit:
 
-    - :meth:`move_to(p)` writes ``_pos = p``. The visual delta is
+    - :meth:`move_to(p)` writes ``_pos = p`` and flips ``placement`` to
+      ``"fixed"``. The visual delta is
       ``p - <current visual anchor point>``.
     - :meth:`shift(d)` adds ``d`` to ``_pos`` (accumulates over
-      repeated calls). When the element is currently ``"inline"`` it
-      first *freezes* ``_pos`` to its measured anchor point so the
-      increment is taken from the flowed position; ``shift((0, 0))``
-      is then a true visual no-op.
+      repeated calls). An ``"inline"`` element stays in its line and
+      adds ``d`` to :attr:`offset` alone, drawn displaced from its slot.
 
     Both call :meth:`_translate` on every child with the same delta so
     that fixed descendants move together. ``"inline"`` children are not
@@ -344,6 +343,9 @@ class Element:
         # on top of the stack position; an element placed directly carries it
         # unused.
         self.offset: Vec = Vec(0, 0)
+        # True from a region's `add` to the `arrange` that places the element:
+        # a `move_to` in between raises, the stack position replacing it.
+        self._awaiting_arrange: bool = False
         self.placement: Placement = placement
         self.parent: Element | None = None
         self.hidden: bool = False
@@ -436,8 +438,20 @@ class Element:
         (which measures for inline/Group) and applies it to every fixed
         descendant, so the subtree translates as a unit.
 
+        An element stacked in a region and not yet placed by it (a region
+        places what it stacks when the slide closes) raises
+        :class:`ValueError`: the stack position would replace ``p``.
+
         Geometric mutator: invalidates the bbox cache of this element's tree.
         """
+        if self._awaiting_arrange:
+            raise ValueError(
+                f"{type(self).__name__}.move_to on an element stacked in a "
+                "region: the region places it when the slide closes. shift(d) "
+                "moves it from its place in the stack, floating=True gives it "
+                "a position of its own, and a template moves it once placed, "
+                "in on_slide_arranged."
+            )
         new_pos = Vec(p)
         was_inline = self.placement == "inline"
         old_anchor = self._current_anchor_point()
@@ -458,34 +472,23 @@ class Element:
         ends up at ``+2cm`` on x). The same delta accumulates into
         :attr:`offset`, which :func:`~mate.composition.arrange.arrange` adds on
         top of the stack position; a shift carries through the ``arrange`` of a
-        region element. When the element is currently ``"inline"``, ``_pos`` is
-        first frozen to the measured anchor point so the increment is taken from
-        the flowed position; ``shift((0, 0))`` is then a true visual no-op.
-        Forces ``placement = "fixed"`` and may trigger one measurement on the
-        first call against an inline element. A fragment inside a math run
-        instead accumulates the delta into :attr:`offset` and stays in the
-        equation, where the backend renders it as an in-place ``#move``.
+        region element. An ``"inline"`` element (a span in its text, a
+        fragment inside a math run) instead accumulates the delta into
+        :attr:`offset` alone and stays in its line, where the backend renders
+        it as an in-place ``#move``: its slot keeps its width, and the
+        surrounding text does not reflow.
 
         Geometric mutator: invalidates the bbox cache of this element's tree.
         """
         delta = Vec(d)
-        # A math fragment has no independent bbox and cannot be lifted out of
-        # the equation; the accumulated offset renders as a local `#move`.
-        if self._is_math_fragment():
+        if self.placement == "inline" or self._is_math_fragment():
             self.offset = self.offset + delta
             self._invalidate_tree()
             return self
-        was_inline = self.placement == "inline"
-        if was_inline:
-            self._pos = self._current_anchor_point()
         self._pos = self._pos + delta
         self.offset = self.offset + delta
-        self.placement = "fixed"
         self._translate_children(delta)
-        if was_inline:
-            self._invalidate_tree()
-        else:
-            self._apply_translation_to_bbox_cache(delta)
+        self._apply_translation_to_bbox_cache(delta)
         return self
 
     def next_to(
@@ -756,7 +759,7 @@ class Element:
         return self.parent
 
     def get_children(self) -> list[Element]:
-        """Return ``children`` list; mutate via ``add``/``_take_children``."""
+        """Return ``children`` list; mutate via ``add``/``take_children``."""
         return self.children
 
     def get_id(self) -> list[IDKey]:
@@ -958,14 +961,23 @@ class Element:
         new = _copy.copy(self)
         new._mid = _next_mid()
         new._bbox = None
+        new._awaiting_arrange = False
         new.id = []
         new.parent = None
-        new._take_children([c._copy(mapping) for c in self.children])
+        new.take_children([c._copy(mapping) for c in self.children])
         mapping[id(self)] = new
         return new
 
-    def _take_children(self, children: list[Element]) -> None:
-        """Adopt ``children``: assign the list and set each child's parent."""
+    def take_children(self, children: list[Element]) -> None:
+        """Make ``children`` the children of this element.
+
+        The list replaces the element's children whole, and each child takes
+        this element as its ``parent``. It fills an element under
+        construction with nodes built apart from it: a ``Text`` made from no
+        source (``Text(None, ...)``) takes the leaf texts of its line. The
+        bbox cache is left as it is; :meth:`~mate.elements.group.Group.add`
+        appends to a group already measured.
+        """
         self.children = children
         for c in children:
             c.parent = self

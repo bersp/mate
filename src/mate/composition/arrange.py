@@ -144,6 +144,7 @@ def arrange(
         pos_y = y_cursor - (1.0 - v_mul) * h
         # `offset` is the element's accumulated manual displacement (from
         # `shift`), added on top of the stack position.
+        el._awaiting_arrange = False
         el.move_to((pos_x + el.offset.x, pos_y + el.offset.y))
         y_cursor -= h + (gaps[i] if i < len(gaps) else 0.0)
 
@@ -173,6 +174,7 @@ def _arrange_row(
         top_edge = top_y - (1.0 - stack_v_mul) * (extent - h)
         pos_x = x_cursor + h_mul * w
         pos_y = top_edge - (1.0 - v_mul) * h
+        el._awaiting_arrange = False
         el.move_to((pos_x + el.offset.x, pos_y + el.offset.y))
         x_cursor += w + (gaps[i] if i < len(gaps) else 0.0)
 

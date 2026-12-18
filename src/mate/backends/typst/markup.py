@@ -88,12 +88,58 @@ def _preamble() -> str:
     """Return the block at the top of every measure and render document,
     ahead of the page setup.
 
-    A show rule that keeps an inline equation on one line, then the
-    ``typst.preamble`` config value, whose imports and definitions are
-    visible to all markup.
+    A show rule that keeps an inline equation on one line, a show rule
+    setting every equation in the ``math.font`` config value, the show rule
+    of :func:`_inline_code_font_rule`, then the ``typst.preamble`` config
+    value, whose imports and definitions are visible to all markup and whose
+    show rules override the ones above.
     """
     text = str(config.get("typst.preamble"))
-    return "#show math.equation.where(block: false): box\n" + (text + "\n" if text else "")
+    return (
+        "#show math.equation.where(block: false): box\n"
+        + f'#show math.equation: set text(font: "{config.get("math.font")}")\n'
+        + _inline_code_font_rule()
+        + (text + "\n" if text else "")
+    )
+
+
+def _inline_code_font_rule() -> str:
+    """Return the show rule setting inline ``raw`` in the ``code.inline.font``
+    config value, empty when it is ``None``."""
+    font = config.get("code.inline.font")
+    if font is None:
+        return ""
+    return f'#show raw.where(block: false): set text(font: "{font}")\n'
+
+
+@cache
+def _inline_code_wrap(
+    color: str | None, bg_color: str | None, with_paint: bool
+) -> tuple[str, str]:
+    """Return the markup opening and closing each inline code run of a text
+    holding ``color`` and ``bg_color`` as its inline code colors, both empty
+    when the two are ``None``.
+
+    ``bg_color`` puts the run in a filled ``box``: its ``inset`` pads the run
+    sideways, and its ``outset`` grows the fill above and below without
+    adding to the height of the line. The three lengths are in em of the text
+    around the run. ``color`` sets the run in a ``#text`` of that fill.
+    ``with_paint=False`` keeps the ``inset``, the one part with a size.
+    """
+    opening, closing = "", ""
+    if bg_color is not None:
+        if with_paint:
+            opening = (
+                f'#box(fill: rgb("{bg_color}"), inset: (x: 0.2em), '
+                "outset: (y: 0.2em), radius: 0.16em)["
+            )
+        else:
+            opening = "#box(inset: (x: 0.2em))["
+        closing = "]"
+    if with_paint and color is not None:
+        opening += f'#text(fill: rgb("{color}"))['
+        closing = "]" + closing
+    return opening, closing
 
 
 # Function that turns an element into its rendered Typst string. The
@@ -182,35 +228,41 @@ def _verbatim_to_typst(s: str) -> str:
     return s.translate(_VERBATIM_ESCAPE)
 
 
-def _leaf_text_markup(el: Text) -> str:
+def _leaf_text_markup(el: Text, *, with_paint: bool = True) -> str:
     """Emit the Typst markup for a leaf ``Text``'s own content.
 
     A ``verbatim`` leaf renders its content literally; any other leaf carries
-    Markdown markup, translated via :func:`_markdown_to_typst`.
+    Markdown markup, translated via :func:`_markdown_to_typst` with its
+    inline code runs inside the wrap of :func:`_inline_code_wrap`.
     """
     if el.verbatim:
         return _verbatim_to_typst(el.content)
-    return _markdown_to_typst(el.content)
+    code_opening, code_closing = _inline_code_wrap(
+        el.inline_code_color, el.inline_code_bg_color, with_paint
+    )
+    return _markdown_to_typst(el.content, code_opening, code_closing)
 
 
 @cache
-def _markdown_to_typst(s: str) -> str:
+def _markdown_to_typst(s: str, code_opening: str = "", code_closing: str = "") -> str:
     r"""Translate the Markdown markup of ``s`` into Typst markup.
 
     Parses ``s`` into inline tokens and emits the Typst form of each:
     ``**bold**`` / ``*italic*`` / ``_italic_`` become ``#strong[...]`` /
     ``#emph[...]``, which hold mid-word; ``` `code` ``` and ``$math$`` keep
-    their verbatim bodies, a hard line break becomes Typst's ``\`` line break,
+    their verbatim bodies, a code run set between ``code_opening`` and
+    ``code_closing``; a hard line break becomes Typst's ``\`` line break,
     and literal text goes through :func:`_text_run_to_typst`.
     """
-    return _inline_to_typst(parse_markup(s))
+    return _inline_to_typst(parse_markup(s), code_opening, code_closing)
 
 
-def _inline_to_typst(nodes: list[Inline]) -> str:
+def _inline_to_typst(nodes: list[Inline], code_opening: str, code_closing: str) -> str:
     """Emit the Typst markup for a list of inline tokens.
 
     The tokens open a content block, which opens a line; a hard line break
-    opens the next one.
+    opens the next one. ``code_opening`` and ``code_closing`` go around each
+    code run: a function call when not empty.
     """
     out: list[str] = []
     at_line_start = True
@@ -221,17 +273,21 @@ def _inline_to_typst(nodes: list[Inline]) -> str:
                 _text_run_to_typst(node.text, at_line_start, follows_function_call)
             )
         elif isinstance(node, Bold):
-            out.append(f"#strong[{_inline_to_typst(node.children)}]")
+            body = _inline_to_typst(node.children, code_opening, code_closing)
+            out.append(f"#strong[{body}]")
         elif isinstance(node, Italic):
-            out.append(f"#emph[{_inline_to_typst(node.children)}]")
+            body = _inline_to_typst(node.children, code_opening, code_closing)
+            out.append(f"#emph[{body}]")
         elif isinstance(node, Code):
-            out.append(f"`{node.text}`")
+            out.append(f"{code_opening}`{node.text}`{code_closing}")
         elif isinstance(node, Math):
             out.append(f"$ {node.raw} $" if node.display else f"${node.raw}$")
         elif isinstance(node, LineBreak):
             out.append("\\\n")
         at_line_start = isinstance(node, LineBreak)
-        follows_function_call = isinstance(node, (Bold, Italic))
+        follows_function_call = isinstance(node, (Bold, Italic)) or (
+            isinstance(node, Code) and bool(code_closing)
+        )
     return "".join(out)
 
 
@@ -257,12 +313,7 @@ def _math_fragment_markup(node: Text, hidden_ids: set[int]) -> str:
         frag = f"$ {inner} $"
     else:
         frag = inner
-    frag = _wrap_transforms(node, frag)
-    if has_move:
-        # Slide coordinates are y-up, Typst's y-down: a positive shift on y
-        # takes a negative dy. `#move` offsets in place with no reflow,
-        # leaving the fragment's original slot in the equation.
-        frag = f"#box(move(dx: {node.offset.x}cm, dy: {-node.offset.y}cm)[{frag}])"
+    frag = _wrap_move(node, _wrap_transforms(node, frag))
     if node.hidden or id(node) in hidden_ids:
         return f"#hide($ {frag} $)"
     return frag
@@ -327,6 +378,19 @@ def _wrap_transforms(el: Element, body: str) -> str:
     return _wrap_rotate(el, _wrap_scale(el, body))
 
 
+def _wrap_move(el: Element, body: str) -> str:
+    """Wrap ``body`` in an in-place ``#move`` by the :attr:`offset` of an
+    ``"inline"`` ``el``; any other ``body`` is returned as it is.
+
+    Slide coordinates are y-up, Typst's y-down: a positive shift on y takes
+    a negative ``dy``. The ``#move`` draws the body displaced with no reflow,
+    leaving its slot in the line, and the ``#box`` keeps it inline.
+    """
+    if el.placement != "inline" or (el.offset.x == 0 and el.offset.y == 0):
+        return body
+    return f"#box(move(dx: {el.offset.x}cm, dy: {-el.offset.y}cm)[{body}])"
+
+
 def _transformed_size(el: Element, width: float, height: float) -> tuple[float, float]:
     """Return the size of the box ``el``'s transforms give a ``width`` by
     ``height`` body: scaled by ``scale_factor``, then grown to the extents of
@@ -355,7 +419,7 @@ def _bare(el: Element, transforms: bool = True) -> str:
         elif el.children:
             inner = "".join(_bare(c) for c in el.children if c.placement != "omitted")
         else:
-            inner = _leaf_text_markup(el)
+            inner = _leaf_text_markup(el, with_paint=False)
         body = _wrap_text_attrs(el, inner, with_paint=False)
         if el.max_width is not None:
             # Width is measured from the leading-free body (leading does
@@ -380,7 +444,8 @@ def _transparentize(value: str, opacity: float) -> str:
 
 
 def _typst_gradient(grad: Gradient, opacity: float) -> str:
-    """Emit a Typst ``gradient.linear``/``gradient.radial`` for ``grad``.
+    """Emit the Typst ``gradient.linear``, ``gradient.radial`` or
+    ``gradient.conic`` of ``grad``.
 
     ``opacity`` is applied per stop; a Typst gradient carries no
     transparency of its own. Each stop becomes ``(colour, N%)``.
@@ -394,10 +459,17 @@ def _typst_gradient(grad: Gradient, opacity: float) -> str:
         angle = f", angle: {grad.angle}deg" if grad.angle else ""
         return f"gradient.linear({body}{angle})"
     cx, cy = grad.center
-    return (
-        f"gradient.radial({body}, center: ({cx * 100}%, {cy * 100}%), "
-        f"radius: {grad.radius * 100}%)"
-    )
+    center = f"center: ({cx * 100}%, {cy * 100}%)"
+    if grad.kind == "conic":
+        angle = f", angle: {grad.angle}deg" if grad.angle else ""
+        return f"gradient.conic({body}, {center}{angle})"
+    focal = ""
+    if grad.focal_center is not None:
+        fx, fy = grad.focal_center
+        focal += f", focal-center: ({fx * 100}%, {fy * 100}%)"
+    if grad.focal_radius:
+        focal += f", focal-radius: {grad.focal_radius * 100}%"
+    return f"gradient.radial({body}, {center}, radius: {grad.radius * 100}%{focal})"
 
 
 def _typst_paint(color: str | Gradient | None, opacity: float, default: str) -> str:
@@ -486,9 +558,14 @@ def _text_style_attrs(el: Text, *, with_paint: bool = True) -> list[str]:
     holds only the fields it overrides, and an empty result means
     "inherit everything from the equation". ``with_paint=False`` drops
     ``fill``/``stroke``: neither affects glyph metrics, so the
-    measurement form omits them to keep the aux document small.
+    measurement form omits them to keep the aux document small. A
+    ``verbatim`` leaf turns off contextual alternates (``calt``), the
+    feature that joins ``<=`` or ``==`` into one glyph in some monospaced
+    fonts.
     """
     attrs: list[str] = []
+    if el.verbatim:
+        attrs.append("features: (calt: 0)")
     if el.font is not None:
         attrs.append(f'font: "{el.font}"')
     if el.fontsize is not None:
@@ -500,6 +577,8 @@ def _text_style_attrs(el: Text, *, with_paint: bool = True) -> list[str]:
         attrs.append(f'style: "{el.style}"')
     if el.letter_spacing is not None:
         attrs.append(f"tracking: {el.letter_spacing}em")
+    if el.stretch is not None:
+        attrs.append(f"stretch: {el.stretch}%")
     if with_paint and not (
         el.fill_color is None and el.fill_opacity is None and el.opacity is None
     ):
@@ -512,8 +591,19 @@ def _text_style_attrs(el: Text, *, with_paint: bool = True) -> list[str]:
 
 
 def _wrap_text_attrs(el: Text, inner: str, *, with_paint: bool = True) -> str:
-    """Wrap ``inner`` in a ``#text(...)`` call carrying ``el``'s style."""
+    """Wrap ``inner`` in a ``#text(...)`` call carrying ``el``'s style.
+
+    A leaf with ``underline`` or ``strike`` wraps its body in ``#underline``
+    or ``#strike`` inside that call, where the line takes the text's fill; a
+    composite leaves the line to its leaves. The line takes no room, and
+    ``with_paint=False`` drops it.
+    """
     attrs = _text_style_attrs(el, with_paint=with_paint)
+    if with_paint and not el.children:
+        if el.underline:
+            inner = f"#underline[{inner}]"
+        if el.strike:
+            inner = f"#strike[{inner}]"
     return f'#text({", ".join(attrs)})[{inner}]'
 
 
@@ -559,7 +649,8 @@ def _wrap_align(body: str, text_align: str | None) -> str:
 
 
 def _typst_radius(corner_radius: float | dict[str, float]) -> str:
-    """Emit the ``radius:`` argument of a ``#rect``, empty when every corner is sharp.
+    """Emit the ``radius:`` argument of a ``#rect`` or a ``#box``, empty when
+    every corner is sharp.
 
     A float becomes a single length; a dict becomes the per-corner dictionary
     Typst takes, with the corners left out staying sharp.
@@ -602,13 +693,16 @@ def _line_markup(el: Line) -> str:
     The endpoints are normalized to the bbox's top-left in Typst's
     y-down local frame, so the segment draws inside its own bounding
     box and ``measure(...)`` returns ``(|dx|, |dy|)`` — matching the
-    element's intrinsic width/height.
+    element's intrinsic width/height. A line with no stroke is an empty
+    ``#box`` of that size: Typst's ``#line`` takes no ``stroke: none``.
     """
     sx, sy = el.start.x, el.start.y
     ex, ey = el.end.x, el.end.y
     left = min(sx, ex)
     top = max(sy, ey)
     stroke = _typst_stroke(el)
+    if stroke == "none":
+        return f"#box(width: {abs(ex - sx)}cm, height: {abs(ey - sy)}cm)"
     return (
         f"#line(start: ({sx - left}cm, {top - sy}cm), "
         f"end: ({ex - left}cm, {top - ey}cm), stroke: {stroke})"
@@ -747,12 +841,17 @@ def _image_markup(el: Image) -> str:
     image sits in a block of its own full height, which holds it against
     the top of the box, moved by the negative offset that lands the
     rectangle's top-left at the box origin.
+
+    A corner radius rounds the corners of that clipping box; an image with
+    neither crop nor mask sits in a ``#box(clip: true)`` of its own size.
     """
     crop_x, crop_y, crop_w, crop_h = el.crop_window or (0.0, 0.0, 1.0, 1.0)
     width = None if el.width is None else el.width / crop_w
     height = None if el.height is None else el.height / crop_h
+    radius = _typst_radius(el.corner_radius)
     if el.crop_window is None and el.mask_window is None:
-        return _image_file_markup(el.path, width, height)
+        body = _image_file_markup(el.path, width, height)
+        return f"#box(clip: true{radius})[{body}]" if radius else body
     path = _typst_file_path(el.path)
     mask_x, mask_y, mask_w, mask_h = el.mask_window or (0.0, 0.0, 1.0, 1.0)
     x = crop_x + mask_x * crop_w
@@ -770,7 +869,7 @@ def _image_markup(el: Image) -> str:
     return (
         f'#context {{ let nat = measure(image("{path}")); {sizes}'
         f'let im = image("{path}", width: iw, height: ih); '
-        f"box(clip: true, width: iw * {w}, height: ih * {h}, "
+        f"box(clip: true, width: iw * {w}, height: ih * {h}{radius}, "
         f"block(height: ih, move(dx: -iw * {x}, dy: -ih * {y}, im))) }}"
     )
 

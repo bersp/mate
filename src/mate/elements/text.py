@@ -49,6 +49,13 @@ def _apply_case(node: Text, transform) -> None:
         _apply_case(child, transform)
 
 
+def _inline_code_color(key: str) -> str | None:
+    """Return the hex of the color the config key ``key`` names, ``None``
+    when the key holds none."""
+    color = config.get(key)
+    return None if color is None else config.colors.get(color)
+
+
 class Text(Drawable):
     r"""Textual element: either a leaf with ``content`` or a tree of ``Text``.
 
@@ -105,13 +112,24 @@ class Text(Drawable):
     weight : str or int or None, optional
         Font weight: a Typst weight name (``"regular"``, ``"bold"``,
         ``"light"``, ``"medium"``, ``"semibold"``, ``"black"``, ...) or an
-        integer 100-900. ``None`` (default) uses Typst's default weight.
+        integer 100-900. ``None`` (default) reads ``text.fontweight`` from
+        the config.
     style : str or None, optional
         Font style: ``"normal"``, ``"italic"``, or ``"oblique"``. ``None``
         (default) uses Typst's default (``"normal"``).
     letter_spacing : float or None, optional
         Extra spacing between letters, in em (relative to ``fontsize``).
         ``None`` (default) adds none.
+    stretch : float or None, optional
+        Glyph width as a percentage of the normal width, from ``50`` to
+        ``200``: ``75`` is condensed, ``125`` expanded. It selects the face of
+        that width in a family that ships one and has no effect in any other.
+        ``None`` (default) uses the normal width.
+    underline : bool, optional
+        Draw a line under the text, in the text's fill. ``False`` by default.
+    strike : bool, optional
+        Draw a line through the text, in the text's fill. ``False`` by
+        default.
     case : str or None, optional
         ``"upper"`` or ``"lower"`` transforms the literal text of the block
         and of every span inside it, leaving the markup alone: a code span,
@@ -156,17 +174,27 @@ class Text(Drawable):
     fontsize : float
         Font size in points.
     weight : str or int or None
-        See ``weight`` parameter.
+        Font weight; ``None`` on a node that takes the weight of the text
+        around it.
     style : str or None
         See ``style`` parameter.
     letter_spacing : float or None
         See ``letter_spacing`` parameter.
+    stretch : float or None
+        See ``stretch`` parameter.
+    underline, strike : bool
+        See the parameters of the same names.
     max_width : float or None
         Wrap width in cm, or ``None`` for no wrapping.
     text_align : HAlign or None
         See ``text_align`` parameter.
     line_gap : float
         Inter-line gap in cm for the wrapped text.
+    inline_code_color, inline_code_bg_color : str or None
+        Hex of the fill and of the box of the inline code this node holds:
+        the ``code.inline.color`` and ``code.inline.bg_color`` config values
+        at construction. ``None`` gives the code the fill of the text around
+        it, and no box.
     """
 
     def __init__(
@@ -178,6 +206,9 @@ class Text(Drawable):
         weight: str | int | None = None,
         style: str | None = None,
         letter_spacing: float | None = None,
+        stretch: float | None = None,
+        underline: bool = False,
+        strike: bool = False,
         case: str | None = None,
         max_width: float | None = None,
         text_align: HAlign | None = None,
@@ -221,15 +252,23 @@ class Text(Drawable):
         self.math_display: bool = False
         font = config.get("text.font") if font is None else font
         fontsize = config.get("text.fontsize") if fontsize is None else fontsize
+        weight = config.get("text.fontweight") if weight is None else weight
         self.font: str = font
         self.fontsize: float = fontsize
         self.weight: str | int | None = weight
         self.style: str | None = style
         self.letter_spacing: float | None = letter_spacing
+        self.stretch: float | None = stretch
+        self.underline: bool = underline
+        self.strike: bool = strike
         self.max_width: float | None = max_width
         self.text_align: HAlign | None = text_align
         self.line_gap: float = (
             config.get("text.line_gap") if line_gap is None else line_gap
+        )
+        self.inline_code_color: str | None = _inline_code_color("code.inline.color")
+        self.inline_code_bg_color: str | None = _inline_code_color(
+            "code.inline.bg_color"
         )
         if source is not None:
             block_props: list[str] = []
@@ -251,7 +290,7 @@ class Text(Drawable):
                 children = _build_math_fragments(
                     math[1], self.subs, pending, self.reveal_segments
                 )
-                self._take_children(children)
+                self.take_children(children)
             else:
                 segments = _split_pauses(source)
                 paused = len(segments) > 1
@@ -271,7 +310,7 @@ class Text(Drawable):
                 ):
                     self.content = children[0].content
                 else:
-                    self._take_children(children)
+                    self.take_children(children)
                     # Parser-built subs are constructed with the config
                     # defaults; propagate this node's fields so they inherit
                     # explicitly.
@@ -280,6 +319,11 @@ class Text(Drawable):
                     self._set_field("weight", weight, propagate=True)
                     self._set_field("style", style, propagate=True)
                     self._set_field("letter_spacing", letter_spacing, propagate=True)
+                    self._set_field("stretch", stretch, propagate=True)
+                    self._set_field("underline", underline, propagate=True)
+                    self._set_field("strike", strike, propagate=True)
+                    self._set_field("fill_color", self.fill_color, propagate=True)
+                    self._set_field("fill_opacity", fill_opacity, propagate=True)
             # Strip inherited defaults off math fragments so each carries only
             # its explicit overrides; the equation's own ``#text`` supplies the
             # base font, size and fill the fragments inherit.
@@ -322,6 +366,15 @@ class Text(Drawable):
 
     def get_letter_spacing(self) -> float | None:
         return self.letter_spacing
+
+    def get_stretch(self) -> float | None:
+        return self.stretch
+
+    def get_underline(self) -> bool:
+        return self.underline
+
+    def get_strike(self) -> bool:
+        return self.strike
 
     def get_max_width(self) -> float | None:
         return self.max_width
@@ -378,6 +431,42 @@ class Text(Drawable):
         self._set_field("letter_spacing", letter_spacing, propagate)
         self._invalidate_tree()
         return self
+
+    def set_stretch(self, stretch: float | None, propagate: bool = True) -> Text:
+        """Set ``stretch`` (percent); ``propagate`` (default) rewrites Text descendants.
+
+        Geometric mutator: invalidates the bbox cache of this element's tree.
+        """
+        self._set_field("stretch", stretch, propagate)
+        self._invalidate_tree()
+        return self
+
+    def set_underline(self, underline: bool, propagate: bool = True) -> Text:
+        """Set ``underline``; ``propagate`` (default) rewrites every Text descendant.
+
+        Visual-only: the line leaves the box size unchanged, so the bbox
+        cache is untouched.
+        """
+        self._set_text_decoration("underline", underline, propagate)
+        return self
+
+    def set_strike(self, strike: bool, propagate: bool = True) -> Text:
+        """Set ``strike``; ``propagate`` (default) rewrites every Text descendant.
+
+        Visual-only: the line leaves the box size unchanged, so the bbox
+        cache is untouched.
+        """
+        self._set_text_decoration("strike", strike, propagate)
+        return self
+
+    def _set_text_decoration(self, name: str, value: bool, propagate: bool) -> None:
+        """Write the decoration field ``name``, raising inside math."""
+        if self._is_math_fragment():
+            raise ValueError(
+                f"property {name!r} is not supported inside math; a line is "
+                "drawn under or through text, and an equation takes none"
+            )
+        self._set_field(name, value, propagate)
 
     def set_case(self, case: str) -> Text:
         """Transform the literal text of this node and its descendants.
@@ -570,6 +659,7 @@ _MATH_INHERITED_STYLES = (
     "weight",
     "style",
     "letter_spacing",
+    "stretch",
     "font",
     "fontsize",
 )
@@ -625,7 +715,7 @@ def _build_math_run_node(
     node = Text(placement="inline")
     node.is_math_run = True
     node.math_display = display
-    node._take_children(
+    node.take_children(
         _build_math_fragments(body, node.subs, pending, node.reveal_segments)
     )
     return node
@@ -877,7 +967,7 @@ def _parse_segment(
                 if len(pending) > mark:
                     flush()
                     node = Text(placement="inline")
-                    node._take_children(children)
+                    node.take_children(children)
                     pending.append((node, _EMPHASIS_PROPS[delim]))
                     result.append(node)
                 else:
@@ -899,7 +989,7 @@ def _parse_segment(
                     # `subs` ownership.
                     if inner_subs or len(children) != 1 or children[0].children:
                         sub = Text(placement="inline")
-                        sub._take_children(children)
+                        sub.take_children(children)
                     else:
                         sub = children[0]
                     sub.subs = inner_subs

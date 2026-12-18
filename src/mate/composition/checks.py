@@ -7,6 +7,7 @@ figure file).
 
 from __future__ import annotations
 
+import math
 import re
 from typing import Iterable
 
@@ -16,8 +17,19 @@ from ..config import config
 from ..core.element import Element, measure_all, union_bbox
 from ..core.vec import Vec
 from ..elements.group import Group
-from ..elements.shapes import Arrow, Curve, Line, LineTo, MoveTo
+from ..elements.shapes import (
+    Arrow,
+    Circle,
+    CubicTo,
+    Curve,
+    Ellipse,
+    Line,
+    LineTo,
+    MoveTo,
+    QuadTo,
+)
 from ..elements.spacing import HSpace, VSpace
+from ..elements.table import Table
 from ..elements.text import Text
 from ..log import logger
 from ..parser import inlines_to_markdown, parse_markup
@@ -26,6 +38,12 @@ from .layout import Layout, Region
 
 # An overlap thinner than this in either axis is two boxes touching.
 _TOLERANCE = 0.01  # cm
+
+# The chords a Bézier step of a path is read as.
+_BEZIER_CHORDS = 8
+
+# The chords the outline of an ellipse or a circle is read as.
+_ELLIPSE_CHORDS = 32
 
 # Overlaps smaller than this are below what a reader sees.
 _MIN_AREA = 0.01  # cm2
@@ -95,21 +113,22 @@ def log_overflows(overflows: list[Overflow], subject: str) -> None:
 def _collect(
     el: Element,
     hidden_ids: set[int] | frozenset[int],
-    arrow: Arrow | None,
-    out: list[tuple[Element, Arrow | None]],
+    drawing: Arrow | Table | None,
+    out: list[tuple[Element, Arrow | Table | None]],
 ) -> None:
-    """Gather the drawn nodes of ``el``'s subtree, each with its ``Arrow`` owner.
+    """Gather the drawn nodes of ``el``'s subtree, each with the drawing it is a piece of.
 
     A node that draws nothing of its own (a group, a spacer), one that does not
     hold a place (an inline run inside a text, an omitted element) and a hidden
-    subtree are left out. The ``Arrow`` an element belongs to travels down with
-    it: an arrow's shaft and its marker are one drawing.
+    subtree are left out. The ``Arrow`` or the ``Table`` an element belongs to
+    travels down with it: an arrow's shaft and its marker are one drawing, as
+    are a table's cells, rules and fills.
     """
     if el.placement == "omitted" or el.hidden or id(el) in hidden_ids:
         return
     if el.placement == "fixed" and not isinstance(el, (Group, VSpace, HSpace)):
-        out.append((el, arrow))
-    owner = el if isinstance(el, Arrow) else arrow
+        out.append((el, drawing))
+    owner = el if isinstance(el, (Arrow, Table)) else drawing
     for child in el.children:
         _collect(child, hidden_ids, owner, out)
 
@@ -133,6 +152,37 @@ def _ink_box(el: Element) -> tuple[float, float, float, float]:
     return x, y, w + width, h + width
 
 
+def _unrotated_text_against_shape(el: Element, other: Element) -> Text | None:
+    """Return the text of a pair made of an unrotated text and a shape, ``None``
+    for any other pair."""
+    if isinstance(el, Text) == isinstance(other, Text):
+        return None
+    text = el if isinstance(el, Text) else other
+    return None if text.angle else text
+
+
+def _glyph_reach_box(box: Box) -> Box:
+    """Return a text ``box`` grown by half its height above and below, the
+    farthest its glyphs reach past it (a subscript, an accent)."""
+    x, y, w, h = box
+    return x, y, w, 2 * h
+
+
+def _glyph_box(
+    box: tuple[float, float, float, float], reach: tuple[float, float], scale: float
+) -> tuple[float, float, float, float]:
+    """Return the text ``box`` cut or grown to the top and bottom of its glyphs.
+
+    ``reach`` is how far the ink rises above the box and hangs below it (see
+    :func:`~mate.backends.typst.measure_ink_edges`), before the text's
+    ``scale``.
+    """
+    x, y, w, h = box
+    top = y + h / 2 + reach[0] * scale
+    bottom = y - h / 2 - reach[1] * scale
+    return x, (top + bottom) / 2, w, max(top - bottom, 0.0)
+
+
 def _overlap_area(
     a: tuple[float, float, float, float], b: tuple[float, float, float, float]
 ) -> float:
@@ -147,24 +197,76 @@ def _overlap_area(
 
 
 Segment = tuple[Vec, Vec]
+Box = tuple[float, float, float, float]
 
 
 def _segments_of(el: Element) -> list[Segment] | None:
     """Return the straight segments ``el`` draws, or ``None`` for a shape read as a box.
 
-    A :class:`Line` is one segment. A :class:`Curve` of ``MoveTo`` and
-    ``LineTo`` steps (an open arrow marker) is the polyline through them.
+    A :class:`Line` is one segment. A :class:`Curve` with no ``Close`` (an
+    open arrow marker, an :class:`Arc`) is the polyline through its steps,
+    each Bézier step cut into :data:`_BEZIER_CHORDS` chords. An
+    :class:`Ellipse` or a :class:`Circle` is its outline, cut into
+    :data:`_ELLIPSE_CHORDS` chords.
     """
     if isinstance(el, Line):
         return [(el.get_start(), el.get_end())]
+    if isinstance(el, (Ellipse, Circle)):
+        return _ellipse_outline(el)
     if isinstance(el, Curve):
         points: list[Vec] = []
         for segment in el.get_segments():
-            if not isinstance(segment, (MoveTo, LineTo)):
+            if isinstance(segment, (MoveTo, LineTo)):
+                points.append(segment.point)
+            elif isinstance(segment, CubicTo):
+                points.extend(
+                    _bezier_chord_ends(
+                        points[-1],
+                        segment.control_start,
+                        segment.control_end,
+                        segment.point,
+                    )
+                )
+            elif isinstance(segment, QuadTo):
+                points.extend(
+                    _bezier_chord_ends(points[-1], segment.control, segment.point)
+                )
+            else:
                 return None
-            points.append(segment.point)
         return list(zip(points, points[1:]))
     return None
+
+
+def _ellipse_outline(el: Ellipse | Circle) -> list[Segment]:
+    """Return the :data:`_ELLIPSE_CHORDS` chords around the outline of ``el``,
+    under its scale and rotation."""
+    if isinstance(el, Circle):
+        semi_x = semi_y = el.radius * el.scale_factor
+    else:
+        semi_x = el.width / 2 * el.scale_factor
+        semi_y = el.height / 2 * el.scale_factor
+    center = el.get_bbox_center()
+    theta = math.radians(el.angle)
+    cos_t, sin_t = math.cos(theta), math.sin(theta)
+    points: list[Vec] = []
+    for step in range(_ELLIPSE_CHORDS + 1):
+        t = 2 * math.pi * step / _ELLIPSE_CHORDS
+        x, y = semi_x * math.cos(t), semi_y * math.sin(t)
+        points.append(Vec(center.x + x * cos_t - y * sin_t, center.y + x * sin_t + y * cos_t))
+    return list(zip(points, points[1:]))
+
+
+def _bezier_chord_ends(*controls: Vec) -> list[Vec]:
+    """Return the end of each of the :data:`_BEZIER_CHORDS` chords along the
+    Bézier curve of ``controls``, at evenly spaced parameters (de Casteljau)."""
+    ends: list[Vec] = []
+    for step in range(1, _BEZIER_CHORDS + 1):
+        t = step / _BEZIER_CHORDS
+        points = list(controls)
+        while len(points) > 1:
+            points = [(1 - t) * p + t * q for p, q in zip(points, points[1:])]
+        ends.append(points[0])
+    return ends
 
 
 def _segment_crosses_box(
@@ -224,8 +326,8 @@ def _cross(
     other: Element,
     other_bbox: tuple[float, float, float, float],
 ) -> bool:
-    """Return whether two drawn elements cross: by segment for a line or an open
-    marker, by box for everything else."""
+    """Return whether two drawn elements cross: by segment for a line, an open
+    path, an ellipse or a circle, by box for everything else."""
     segments, other_segments = _segments_of(el), _segments_of(other)
     if segments is not None and other_segments is not None:
         return _any_segments_cross(segments, other_segments)
@@ -252,55 +354,105 @@ def _contains(
     )
 
 
+def _holds(
+    outer_el: Element,
+    outer: tuple[float, float, float, float],
+    inner: tuple[float, float, float, float],
+) -> bool:
+    """Return whether the box ``outer`` of ``outer_el`` holds all of ``inner``.
+
+    An :class:`Ellipse` or a :class:`Circle` holds nothing by its box: what
+    lies inside its box and clear of its outline crosses nothing.
+    """
+    return not isinstance(outer_el, (Ellipse, Circle)) and _contains(outer, inner)
+
+
 def find_collisions(
     roots: Iterable[Element], hidden_ids: set[int] | frozenset[int] = frozenset()
 ) -> list[Collision]:
     """Return the pairs of drawn boxes that cross, each with the shared area.
 
-    A pair is reported when the two boxes overlap partially. One box holding
-    the other is a deliberate arrangement (a label inside a shape, a slide
-    background, the lines of a code block) and is left out, as are the pieces
-    of a single arrow. The boxes are the measured bounding boxes, except that
-    a :class:`Line` (an arrow's shaft included) is its segment: it reports
-    against a box its stroke enters and against a segment it intersects, and
-    a diagonal shaft passes the boxes its own box spans.
+    A pair is reported when the two boxes overlap partially and one of the
+    two is a text or carries an id: two shapes with neither are layers of a
+    drawing. One box holding the other is a deliberate arrangement (a label
+    inside a shape, a slide background, the lines of a code block) and is left
+    out, as is a body inside the outline of an ellipse or a circle, and the
+    pieces of a single arrow or of a single table. The boxes are the measured bounding boxes, except that
+    a :class:`Line` (an arrow's shaft included) is its segment, a
+    :class:`Curve` with no ``Close`` (an :class:`Arc` included) the chords
+    along it, and an :class:`Ellipse` or a :class:`Circle` the chords of its
+    outline: it reports against a box its stroke enters and against a
+    segment it intersects, and a diagonal shaft passes the boxes its own box
+    spans.
 
     Each box grows by the ink its stroke lays outside it, which gives a
-    horizontal line the height a reader sees.
+    horizontal line the height a reader sees. Against a shape, the box of an
+    unrotated text runs from the top to the bottom of its glyphs; two texts
+    compare their line boxes, which stack, and a shape holds a text by its
+    line box.
 
     Measures the elements whose box is cold; the pairs come out ordered by
     descending area.
     """
-    bodies: list[tuple[Element, Arrow | None]] = []
+    bodies: list[tuple[Element, Arrow | Table | None]] = []
     for root in roots:
         _collect(root, hidden_ids, None, bodies)
     cold = [el for el, _ in bodies if el._bbox is None]
     if cold:
         measure_all(cold)
-
     items = sorted(
-        ((el, arrow, _ink_box(el)) for el, arrow in bodies),
+        (
+            (el, drawing, _ink_box(el), _is_unnamed_shape(el))
+            for el, drawing in bodies
+        ),
         key=lambda item: item[2][0] - item[2][2] / 2,
     )
     collisions: list[Collision] = []
-    active: list[tuple[Element, Arrow | None, tuple[float, float, float, float]]] = []
-    for el, arrow, bbox in items:
+    # The pairs of an unrotated text and a shape near enough for the glyphs to
+    # decide, each as (earlier in the sweep, later, their boxes).
+    near: list[tuple[Element, Element, Box, Box]] = []
+    active: list[tuple[Element, Arrow | Table | None, Box, bool]] = []
+    for el, drawing, bbox, unnamed in items:
         left = bbox[0] - bbox[2] / 2
         active = [item for item in active if item[2][0] + item[2][2] / 2 > left]
-        for other, other_arrow, other_bbox in active:
-            if arrow is not None and arrow is other_arrow:
+        for other, other_drawing, other_bbox, other_unnamed in active:
+            if unnamed and other_unnamed:
+                continue
+            if drawing is not None and drawing is other_drawing:
                 continue
             if _is_ancestor(el, other) or _is_ancestor(other, el):
+                continue
+            if _holds(el, bbox, other_bbox) or _holds(other, other_bbox, bbox):
+                continue
+            text = _unrotated_text_against_shape(el, other)
+            if text is not None:
+                text_box, shape_box = (bbox, other_bbox) if text is el else (other_bbox, bbox)
+                if _overlap_area(_glyph_reach_box(text_box), shape_box) >= _MIN_AREA:
+                    near.append((other, el, other_bbox, bbox))
                 continue
             area = _overlap_area(bbox, other_bbox)
             if area < _MIN_AREA:
                 continue
-            if _contains(bbox, other_bbox) or _contains(other_bbox, bbox):
-                continue
             if not _cross(el, bbox, other, other_bbox):
                 continue
             collisions.append((other, el, area))
-        active.append((el, arrow, bbox))
+        active.append((el, drawing, bbox, unnamed))
+    if near:
+        from ..backends.typst import measure_ink_edges
+
+        texts = {id(t): t for pair in near for t in pair[:2] if isinstance(t, Text)}
+        reaches = measure_ink_edges(list(texts.values()))
+        for first, second, first_box, second_box in near:
+            if isinstance(first, Text):
+                first_box = _glyph_box(first_box, reaches[id(first)], first.scale_factor)
+            else:
+                second_box = _glyph_box(second_box, reaches[id(second)], second.scale_factor)
+            area = _overlap_area(first_box, second_box)
+            if area < _MIN_AREA:
+                continue
+            if not _cross(first, first_box, second, second_box):
+                continue
+            collisions.append((first, second, area))
     collisions.sort(key=lambda c: c[2], reverse=True)
     return collisions
 
@@ -326,31 +478,17 @@ def _describe(el: Element) -> str:
 
 
 def _is_unnamed_shape(el: Element) -> bool:
-    """Return whether a report line can only name ``el`` by its number."""
+    """Return whether ``el`` carries neither a text nor an ``id``."""
     return not el.id and not (isinstance(el, Text) and el.get_text())
 
 
 def log_collisions(collisions: list[Collision], subject: str) -> None:
-    """Log the collisions, each line opening with ``subject``.
-
-    A pair with a text or an element carrying an id gets a line of its own.
-    The pairs of shapes with neither are counted on one line.
-    """
-    unnamed = 0
+    """Log the collisions, one line each, each line opening with ``subject``."""
     for a, b, area in collisions:
-        if _is_unnamed_shape(a) and _is_unnamed_shape(b):
-            unnamed += 1
-            continue
         logger.warning(
             rf"[yellow b]{subject}[/yellow b] [magenta]{_describe(a)}[/magenta] "
             rf"overlaps [magenta]{_describe(b)}[/magenta] over "
             rf"{area:.2f} cm2",
-            extra={"markup": True, "highlighter": None},
-        )
-    if unnamed:
-        logger.warning(
-            rf"[yellow b]{subject}[/yellow b] {unnamed} overlaps between shapes "
-            r"with no id; give a shape an id to have its overlaps listed",
             extra={"markup": True, "highlighter": None},
         )
 

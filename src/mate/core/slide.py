@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterator
+from typing import TYPE_CHECKING, Iterator
 
 from ..log import logger
 from .animation import AnimationSamples, PageAnimation
 from .element import Element
+
+if TYPE_CHECKING:
+    from ..elements.group import Group
+    from ..elements.text import Text
 
 
 @dataclass
@@ -30,6 +34,13 @@ class Slide:
     title, subtitle : str | None
         The slide's title and subtitle text; :meth:`Presentation.add_title`
         turns the title string into a rendered ``Text``.
+    title_text : Text | None
+        The ``Text`` the title is set in, the one ``title.fit`` shrinks.
+        ``None`` leaves that to the first ``Text`` the ``title`` region
+        stacks.
+    title_group : Group | None
+        The group :meth:`Presentation.add_title` returned for the title of a
+        slide built from a deck; ``None`` on any other slide.
     is_cover : bool
         ``True`` for a generated cover page.
     counted : bool
@@ -60,6 +71,8 @@ class Slide:
     ) -> None:
         self.title: str | None = title
         self.subtitle: str | None = subtitle
+        self.title_text: Text | None = None
+        self.title_group: Group | None = None
         self.is_cover: bool = is_cover
         self.counted: bool = (not is_cover) if counted is None else counted
         self.number: int | None = None
@@ -129,11 +142,20 @@ class Slide:
         and an element marked in :attr:`replaced` at step ``j`` is dropped,
         stand-ins included, from every step ``k >= j``.
 
-        ``hidden_ids`` are the ``id()`` of nodes registered in :attr:`reveals`
-        whose reveal step has not yet arrived (``r > k``); the renderer keeps
-        them in the layout and draws them hidden, holding a ``||`` tail's space
-        before it appears.
+        ``hidden_ids`` are the ``id()`` of the nodes registered in
+        :attr:`reveals` whose reveal step has not yet arrived (``r > k``), and
+        of every node below them; the renderer keeps them in the layout and
+        draws them hidden, holding a ``||`` tail's space before it appears.
         """
+        reveal_subtrees: list[tuple[int, list[int]]] = []
+        for r, el in self.reveals:
+            ids: list[int] = []
+            stack = [el]
+            while stack:
+                node = stack.pop()
+                ids.append(id(node))
+                stack.extend(node.children)
+            reveal_subtrees.append((r, ids))
         revealed: list[Element] = []
         for k, step in enumerate(self.steps):
             revealed = revealed + step
@@ -149,5 +171,5 @@ class Slide:
                     el = stand_in[id(el)]
                 if id(el) not in dropped:
                     roots.append(el)
-            hidden = {id(el) for r, el in self.reveals if r > k}
+            hidden = {node_id for r, ids in reveal_subtrees if r > k for node_id in ids}
             yield roots, hidden

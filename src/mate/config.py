@@ -4,11 +4,8 @@ from __future__ import annotations
 
 import logging
 import re
-from pathlib import Path
 
 _HEX_RE = re.compile(r"#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})")
-
-_MISSING = object()
 
 # Default values templates may read via ``config.get``. Keys are dotted
 # paths; a template either uses the default or hardcodes its own literal.
@@ -20,6 +17,9 @@ _MISSING = object()
 # a level past 6 uses ``h6``.
 # ``title.max_width`` and ``subtitle.max_width`` cap the line width in cm of the
 # two blocks the title region holds; ``None`` wraps each to that region's width.
+# ``title.fit`` sets the title smaller when the stack of the title region is
+# taller than the region, every other element of the stack keeping its size;
+# ``title.fit_min_scale`` is the smallest scale the title takes.
 #
 # The ``warn.*`` keys are the build-time checks, each off by default and each
 # reporting through the logger. ``warn.overflow`` names every region whose
@@ -42,6 +42,33 @@ _MISSING = object()
 # vertical step between lines in multiples of the font size.
 # ``code.header_bg_color`` and ``code.title_color`` style the header bar a
 # ``title`` opens above the code.
+# ``code.inline.*`` styles inline code, a backtick span in running text.
+# ``code.inline.font`` and ``code.inline.color`` are its font and its color;
+# at ``None`` the span takes Typst's raw font and the color of the text around
+# it. ``code.inline.bg_color`` draws the span on a filled box with rounded
+# corners, sized in proportion to the font; ``None`` draws no box.
+#
+# ``table.*`` styles tables. ``table.font``, ``table.fontweight``,
+# ``table.fontsize`` and ``table.color`` set the cells; each takes the
+# ``text.*`` value of the same dimension at ``None``. ``table.header`` styles
+# the first row as a header, in ``table.header_font``,
+# ``table.header_fontweight`` and ``table.header_color`` over a
+# ``table.header_bg_color`` fill; a font at ``None`` is the table's, a color at
+# ``None`` is ``table.color`` and a fill at ``None`` draws nothing.
+# ``table.header_case`` (``upper`` or ``lower``) transforms the header's text;
+# ``None`` leaves it as authored.
+# ``table.rules`` names the rules drawn: ``horizontal`` (one above the table,
+# one under the header, one below the table), ``rows`` (those and one between
+# every two rows), ``grid`` (a frame and every cell boundary) or ``none``.
+# ``table.outer_rule_width`` is the cm width of the rules around the table and
+# ``table.inner_rule_width`` of the ones inside it; ``table.rule_color`` at
+# ``None`` is ``table.color``. ``table.padding_x`` and ``table.padding_y`` are
+# the cm between a cell's text and the cell's edges. ``table.bg_color`` fills
+# the whole table and ``table.stripe_color`` every second body row;
+# ``table.corner_radius`` rounds the fills and the frame.
+# ``table.column_align`` is the alignment of a column that names none and
+# ``table.vertical_align`` (``top``, ``center`` or ``bottom``) places a cell
+# shorter than its row.
 #
 # ``list.bullet.symbols`` gives the bullet symbol per nesting level (index 0 is
 # the first level); a level past the list reuses the last entry. Each symbol is
@@ -112,6 +139,8 @@ _DEFAULTS: dict[str, object] = {
     "title.fontsize": 14.0,
     "title.color": "black",
     "title.max_width": None,
+    "title.fit": True,
+    "title.fit_min_scale": 0.6,
     "subtitle.font": "libertinus serif",
     "subtitle.fontweight": "regular",
     "subtitle.fontsize": 12.0,
@@ -148,12 +177,13 @@ _DEFAULTS: dict[str, object] = {
     "cover.logos.anchor": "bottom-right",
     "cover.logos.height": 0.9,
     "cover.logos.gap": 0.5,
-    "math.font": "libertinus serif",
+    "math.font": "Libertinus Math",
     "math.fontweight": "regular",
     "math.fontsize": 12.0,
     "math.color": "black",
     "math.align": "center",
     "code.font": "DejaVu Sans Mono",
+    "code.fontweight": "regular",
     "code.fontsize": 10.0,
     "code.color": "black",
     "code.bg_color": "lightest_gray",
@@ -174,6 +204,30 @@ _DEFAULTS: dict[str, object] = {
         "builtin": {"color": "aqua"},
         "decorator": {"color": "red"},
     },
+    "code.inline.font": None,
+    "code.inline.color": None,
+    "code.inline.bg_color": None,
+    "table.font": None,
+    "table.fontweight": None,
+    "table.fontsize": None,
+    "table.color": None,
+    "table.header": True,
+    "table.header_font": None,
+    "table.header_fontweight": "bold",
+    "table.header_case": None,
+    "table.header_color": None,
+    "table.header_bg_color": None,
+    "table.rules": "horizontal",
+    "table.rule_color": None,
+    "table.outer_rule_width": 0.035,
+    "table.inner_rule_width": 0.018,
+    "table.padding_x": 0.3,
+    "table.padding_y": 0.18,
+    "table.bg_color": None,
+    "table.stripe_color": None,
+    "table.corner_radius": 0.0,
+    "table.column_align": "left",
+    "table.vertical_align": "top",
     "list.bullet.symbols": ["circle", "dash", "circle_outline"],
     "list.bullet.scale": 0.7,
     "list.bullet.gap": 0.15,
@@ -224,8 +278,15 @@ class Colors:
         if _HEX_RE.fullmatch(name):
             return name
         defined = ", ".join(sorted(self._palette))
+        hint = (
+            f" A name like {name!r} comes from a template, defined once the deck "
+            "loads it: a figure file using one runs under "
+            "'mate deck.md --figure file.py'."
+            if "." in name
+            else ""
+        )
         raise ValueError(
-            f"{name!r} is not a defined color nor a hex string. "
+            f"{name!r} is not a defined color nor a hex string.{hint} "
             f"Defined colors: {defined}."
         )
 
@@ -263,20 +324,30 @@ class Config:
         """Enable or disable DEBUG narration on the ``mate`` logger."""
         logging.getLogger("mate").setLevel(logging.DEBUG if enabled else logging.INFO)
 
-    def get(self, key: str, default: object = _MISSING) -> object:
+    def get(self, key: str) -> object:
         """Return the value registered under ``key``.
 
-        With ``default`` given, return it when ``key`` is unset: the path a
-        template uses for its ``<template>.<prop>`` keys, which carry no
-        :data:`_DEFAULTS` entry. Without ``default``, an unset key raises
-        :class:`ValueError`.
+        An undefined key raises :class:`ValueError`.
         """
-        if key in self._defaults:
-            return self._defaults[key]
-        if default is not _MISSING:
-            return default
+        if key not in self._defaults:
+            raise self._undefined_key_error(key)
+        return self._defaults[key]
+
+    def _undefined_key_error(self, key: str) -> ValueError:
+        """Return the error for the undefined ``key``.
+
+        Its message lists the defined keys of the namespace ``key`` opens
+        with, or every defined key when that namespace holds none.
+        """
+        namespace = key.split(".", 1)[0]
+        related = self.keys_under(namespace)
+        if related:
+            return ValueError(
+                f"{key!r} is not a defined config key. Defined keys under "
+                f"{namespace!r}: {', '.join(related)}."
+            )
         defined = ", ".join(sorted(self._defaults))
-        raise ValueError(
+        return ValueError(
             f"{key!r} is not a defined config key. Defined keys: {defined}."
         )
 
@@ -297,39 +368,14 @@ class Config:
         prefix = f"{namespace}."
         return sorted(key for key in self._defaults if key.startswith(prefix))
 
-    def template_names(self) -> set[str]:
-        """Return the namespace name of every template in :attr:`templates`.
-
-        A ``.py`` entry is named by its file stem; any other entry is a
-        built-in template name.
-        """
-        return {
-            Path(entry).stem if entry.endswith(".py") else entry
-            for entry in self.templates
-        }
-
     def apply_overrides(self, values: dict[str, object]) -> None:
-        """Set each key in ``values`` after checking it is allowed.
+        """Set each key in ``values`` after checking it is defined.
 
-        A key is allowed when it is a defined :data:`_DEFAULTS` key or a
-        ``<template>.<prop>`` key of a loaded template; templates own the
-        namespace carrying their name and supply their own defaults, so those
-        keys have no entry here. Any other key raises :class:`ValueError`
-        before any value is set.
+        An undefined key raises :class:`ValueError` before any value is set.
         """
-        template_names = self.template_names()
         for key in values:
-            if key in self._defaults:
-                continue
-            if "." in key and key.split(".", 1)[0] in template_names:
-                continue
-            defined = ", ".join(sorted(self._defaults))
-            namespaces = ", ".join(sorted(template_names)) or "none"
-            raise ValueError(
-                f"{key!r} is not a defined config key and is not a "
-                f"'<template>.<prop>' key of a loaded template "
-                f"(loaded templates: {namespaces}). Defined keys: {defined}."
-            )
+            if key not in self._defaults:
+                raise self._undefined_key_error(key)
         self._defaults.update(values)
 
 

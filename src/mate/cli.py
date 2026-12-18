@@ -198,16 +198,19 @@ def _print_info(source_path: Path | None) -> None:
     )
 
     presentation_class = type(presentation)
-    commands = sorted(
-        name
-        for name in dir(presentation_class)
-        if not name.startswith("_")
-        and callable(getattr(presentation_class, name, None))
-    )
-    from_templates = [name for name in commands if not hasattr(Presentation, name)]
+    # A command is listed as a deck line writes it, its words apart.
+    commands = presentation_class._declared_commands()
+    base_commands = Presentation._declared_commands()
+    from_templates = [
+        name.replace("_", " ") for name in commands if name not in base_commands
+    ]
+    width = max(len(name) for name in commands)
     _print_section(
         "COMMANDS",
-        _wrapped(commands)
+        [
+            f"{name.replace('_', ' '):<{width}}  {description}"
+            for name, description in commands.items()
+        ]
         + [f"added by the loaded templates: {', '.join(from_templates) or 'none'}"],
     )
 
@@ -253,14 +256,26 @@ def _run_figure(path: Path, frontmatter: FrontMatter) -> None:
 def _declared_slide_total(doc: ParsedDocument) -> int:
     """Return the number of ``#`` headings in ``doc`` plus every
     ``> adjust slide count`` delta its slides carry: the value the slide
-    counter reaches when the deck builds."""
-    deltas = sum(
-        eval_call(block.args, lambda delta: delta)
-        for slide in doc.slides
-        for block in slide.blocks
-        if isinstance(block, MethodCall) and block.name == "adjust_slide_count"
-    )
-    return len(doc.slides) + deltas
+    counter reaches when the deck builds.
+
+    The deltas are read before the deck builds, when no ``python mate``
+    block has run: an argument that fails raises naming its line.
+    """
+    total = len(doc.slides)
+    for slide in doc.slides:
+        for block in slide.blocks:
+            if not (isinstance(block, MethodCall) and block.name == "adjust_slide_count"):
+                continue
+            try:
+                total += eval_call(block.args, lambda delta: delta)
+            except ValueError as exc:
+                error = ValueError(
+                    f"'> adjust slide count' takes a number, read before the "
+                    f"deck builds: {exc}"
+                )
+                error.deck_line = block.line
+                raise error from None
+    return total
 
 
 def _update_check_file() -> Path:
@@ -364,11 +379,18 @@ def _deck_error_report(
 def main() -> None:
     """Parse the command line and write the deck's slides to a PDF."""
     args = _parse_args()
-    if args.llm_docs:
-        print(_LLM_DOCS.read_text(encoding="utf-8"))
-        return
-    if args.info:
-        _print_info(args.source)
+    if args.llm_docs or args.info:
+        try:
+            if args.llm_docs:
+                print(_LLM_DOCS.read_text(encoding="utf-8"))
+            else:
+                _print_info(args.source)
+            sys.stdout.flush()
+        except BrokenPipeError:
+            # A reader that closed the pipe early, as `head` does: stdout
+            # goes to devnull, and the flush at exit writes nowhere.
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            sys.exit(1)
         return
     source_path = args.source
     # The slide being built, for the report of an error in it.

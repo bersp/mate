@@ -20,6 +20,7 @@ from ..elements.image import Image
 from ..elements.picture import Picture
 from ..elements.shapes import Circle, Ellipse, Line, Rectangle
 from ..elements.spacing import VSpace
+from ..elements.table import Table
 from ..elements.text import Text
 from ..elements.video import Video
 from ..parser.ir import (
@@ -35,6 +36,7 @@ from ..parser.ir import (
     Paragraph,
     ParsedSlide,
     PythonBlock,
+    TableBlock,
 )
 from ..parser.serialize import inlines_to_markdown
 from .animation import (
@@ -44,7 +46,7 @@ from .animation import (
     interpolate_props,
     resolve_easing,
 )
-from .authoring import author_globals, eval_call, eval_props
+from .authoring import deck_namespace, eval_call, eval_props, start_deck_namespace
 from .figure import Figure
 from .registry import IDKey, id_registry
 from .directive import Directive
@@ -60,13 +62,15 @@ from .element import (
 )
 
 
-def _check_placement_options(operation: str, floating: bool, options: dict) -> None:
+def check_placement_options(operation: str, floating: bool, options: dict) -> None:
     """Raise when ``pos`` or ``anchor`` is set on content a region stacks.
 
-    ``operation`` opens the message with the directive's spelling. Only a
-    floating element carries its own placement; a region's
-    :meth:`~mate.composition.layout.Region.arrange` writes the position of
-    everything it stacks.
+    ``operation`` opens the message with the command's spelling (``"add
+    image"``), ``floating`` is the command's own flag and ``options`` its
+    keyword arguments. Only a floating element carries its own placement; a
+    region's :meth:`~mate.composition.layout.Region.arrange` writes the
+    position of everything it stacks. Raises :class:`ValueError` naming the
+    options set.
     """
     if floating:
         return
@@ -78,26 +82,29 @@ def _check_placement_options(operation: str, floating: bool, options: dict) -> N
 
 
 @cache
-def _code_options(code_class: type[Code]) -> frozenset[str]:
-    """Return the keyword parameters a code fence's options may set.
+def _fence_options(
+    element_class: type[Element], base_class: type[Element]
+) -> frozenset[str]:
+    """Return the keyword parameters a fence's options may set on ``element_class``.
 
-    The named parameters every ``__init__`` from ``code_class`` down to
-    :class:`Code` declares, minus the source, which is the fence body itself.
-    :class:`Code` spells out every parameter it takes and closes the walk; a
+    The named parameters every ``__init__`` from ``element_class`` down to
+    ``base_class`` declares, minus the first, which is the fence body itself.
+    ``base_class`` spells out every parameter it takes and closes the walk; a
     subclass names its own and passes the rest through ``**kwargs``.
     """
     options: set[str] = set()
-    for klass in code_class.__mro__:
+    for klass in element_class.__mro__:
         init = klass.__dict__.get("__init__")
         if init is not None:
+            parameters = list(inspect.signature(init).parameters.items())
             options.update(
                 name
-                for name, param in inspect.signature(init).parameters.items()
+                for name, param in parameters[2:]
                 if param.kind not in (param.VAR_KEYWORD, param.VAR_POSITIONAL)
             )
-        if klass is Code:
+        if klass is base_class:
             break
-    return frozenset(options) - {"self", "source"}
+    return frozenset(options)
 
 
 # Built-in bullet-symbol builders. Each takes the target longest-dimension
@@ -152,6 +159,29 @@ _BUILTIN_BULLET_SYMBOLS: dict[str, BulletSymbolBuilder] = {
 }
 
 
+# A stack taller than its room by less than this fits.
+_FIT_TOLERANCE = 0.01  # cm
+
+
+def _scale_text_size(text: Text, scale: float) -> None:
+    """Multiply the font size and the line gap of ``text`` and of every
+    :class:`Text` below it by ``scale``.
+
+    A span set at a size of its own keeps its ratio to the text around it.
+    A math fragment carries no size and follows its equation. Invalidates the
+    bbox cache of the text's tree.
+    """
+    stack: list[Element] = [text]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, Text):
+            if node.fontsize is not None:
+                node.fontsize *= scale
+            node.line_gap *= scale
+        stack.extend(node.children)
+    text._invalidate_tree()
+
+
 # The file name a ``python mate`` block is compiled under, ending with the
 # line of the deck file the block opens on.
 _PYTHON_BLOCK_NAME = "<python mate block, line "
@@ -181,6 +211,34 @@ class PresentationTemplateBase:
         "logos": "image files for the cover, one path or a list of them",
     }
 
+    # The methods a ``> name : args`` deck line can call, each with a one-line
+    # description. A template declares the ones it adds; ``mate --info`` lists
+    # the declarations of the whole template stack.
+    commands: dict[str, str] = {
+        "add": "add an element, floating or stacked in a region",
+        "add_element": "the long form of 'add'",
+        "add_text": "add a text with the options of a Text",
+        "add_image": "add an image, sized against its region",
+        "add_video": "add a video, sized against its region",
+        "add_mate_figure": "embed the drawing of a figure file",
+        "add_table": "add a table from a list of rows",
+        "vspace": "add vertical space, in cm",
+        "add_vspace": "the long form of 'vspace'",
+        "grid": "split a region into named cells",
+        "create_grid": "the long form of 'grid'",
+        "region": "make a region the active one",
+        "set_active_region": "the long form of 'region'",
+        "pause": "open a reveal step: what follows shows on a later page",
+        "modify": "change properties of an element from this reveal step on",
+        "animate": "a 'modify' whose change plays",
+        "reveal": "show the elements of an id from this reveal step on",
+        "hide": "hide the elements of an id from this reveal step on",
+        "mask_image": "show a window of an image from this reveal step on",
+        "unmask_image": "show a masked image whole again",
+        "draw_layout": "outline the regions of the layout, for debugging",
+        "adjust_slide_count": "add a delta to the slide counter",
+    }
+
     # --- Internals ----------------------------------------------------------
     def __init__(self) -> None:
         self.bullet_symbols: dict[str, BulletSymbolBuilder] = dict(
@@ -188,7 +246,9 @@ class PresentationTemplateBase:
         )
         self._cap_height_cache: dict[tuple, float] = {}
         self.content_indent: float = 0.0
-        self._list_level: int = 0
+        # The nesting level of the list being rendered: 0 outside a list, 1
+        # for the items of a top-level list.
+        self.list_level: int = 0
         self._fragment_region: str | None = None
         self._region_override: Region | None = None
         self._overwrites: list[tuple[Group, list[Element], str, int]] = []
@@ -202,7 +262,7 @@ class PresentationTemplateBase:
         ] = []
         # The line of the deck file the block being built opens on.
         self._block_line: int | None = None
-        self._python_namespace: dict | None = None
+        start_deck_namespace(self)
 
         self._run_template_hook("setup")
         frontmatter = getattr(self, "_frontmatter", None)
@@ -338,13 +398,41 @@ class PresentationTemplateBase:
         """Return the slide background element, or ``None`` for no background.
 
         A subclass overrides this to return a positioned ``Element`` (e.g. a
-        full-slide ``Rectangle``). It is added first on every slide and appears
-        on every page. Its ``z_order`` defaults to ``-inf``, behind all other
-        content; a ``z_order`` of its own sorts it among the slide's elements.
-        The same element may be returned for several slides: a slide root
-        takes no parent, and each slide draws it.
+        full-slide ``Rectangle``). It is called when the slide closes, before
+        the regions are arranged: the state a command of the slide set is
+        there to read. The element becomes the first root of the slide's
+        first reveal step and appears on every page. Its ``z_order`` defaults
+        to ``-inf``, behind all other content; a ``z_order`` of its own sorts
+        it among the slide's elements. The same element may be returned for
+        several slides: a slide root takes no parent, and each slide draws
+        it.
         """
         return None
+
+    def on_slide_start(self) -> None:
+        """Prepare the slide that just opened.
+
+        Runs for every slide, a cover and a slide a template builds itself
+        included, once the slide is the current one, its number is set and the
+        active region and every region's anchor are back to their defaults,
+        before any content is added. A deck slide receives its title after
+        this hook. The place to reset per-slide state and to give the regions
+        the geometry the slide's content is laid out in. Every template of
+        the stack runs its own definition, as for :meth:`setup`.
+        """
+
+    def on_slide_arranged(self) -> None:
+        """Finish the slide whose regions were just arranged.
+
+        Runs for every slide, a cover and a slide a template builds itself
+        included, when the slide closes: every region is arranged, so each
+        element's position and size can be read. An element added from here
+        carries its own position (no region stacks it) and is placed on the
+        slide's first reveal step, where the footer sits: it shows on every
+        page of the slide, drawn in ``z_order`` among the other elements.
+        Every template of the stack runs its own definition, as for
+        :meth:`setup`.
+        """
 
     def draw_layout(
         self, regions: list[str] | None = None, stroke_width: float = 0.03
@@ -378,7 +466,7 @@ class PresentationTemplateBase:
         if parsed.subtitle is not None:
             slide.subtitle = inlines_to_markdown(parsed.subtitle)
         if parsed.title is not None or parsed.subtitle is not None:
-            self.add_title()
+            slide.title_group = self.add_title()
 
         for block in parsed.blocks:
             self.dispatch_block(block)
@@ -427,6 +515,8 @@ class PresentationTemplateBase:
                 self._run_python(source, block.line)
             case CodeBlock(language, options, source):
                 self.add_code(source, language=language, options=options)
+            case TableBlock(options, source):
+                self.add_table(source, options=options)
 
     def add_fragment(self, blocks: list[Block], args: str) -> None:
         """Render a ``markdown fragment`` body, pushing its properties onto it.
@@ -448,7 +538,7 @@ class PresentationTemplateBase:
         floating = props.pop("floating", False)
         pos = props.pop("pos", None)
         anchor = props.pop("anchor", None)
-        _check_placement_options("fragment", floating, {"pos": pos, "anchor": anchor})
+        check_placement_options("fragment", floating, {"pos": pos, "anchor": anchor})
 
         before = {id(el) for el in self._root_elements()}
         if floating:
@@ -667,7 +757,9 @@ class PresentationTemplateBase:
 
         The namespace exposes the public ``mate`` API plus ``self`` (this
         presentation) and persists across blocks; definitions and imports from
-        one block are visible to later ones. ``line`` is the line of the deck
+        one block are visible to later ones and to every expression the deck
+        evaluates after it (command arguments, fence options, span
+        properties). ``line`` is the line of the deck
         file the block opens on. A syntax error raises naming the block, and
         every exception leaves with ``deck_line`` set to the innermost line
         of a ``python mate`` block it passes through.
@@ -679,7 +771,7 @@ class PresentationTemplateBase:
             error.deck_line = line + (exc.lineno or 0)
             raise error from None
         try:
-            exec(code, self._python_ns())
+            exec(code, deck_namespace())
         except Exception as exc:
             exc.deck_line = [
                 deck_line
@@ -687,12 +779,6 @@ class PresentationTemplateBase:
                 if (deck_line := python_block_line(frame)) is not None
             ][-1]
             raise
-
-    def _python_ns(self) -> dict:
-        """Return the shared ``python mate`` namespace, built once."""
-        if self._python_namespace is None:
-            self._python_namespace = {**author_globals(), "self": self}
-        return self._python_namespace
 
     def run_method_call(self, name: str, args: str) -> None:
         """Invoke the method ``name`` with ``args`` evaluated as Python.
@@ -702,8 +788,9 @@ class PresentationTemplateBase:
         bound method in scope, so it may carry positional and keyword
         arguments (``grid``, ``add_vspace``, ...). ``> alt`` is a variant
         separator reserved for ``markdown alternate`` bodies; reaching it here
-        means it was used outside one. An unknown ``name`` raises
-        :class:`ValueError` naming the offending blockquote method.
+        means it was used outside one. A ``name`` no class of the template
+        stack declares in its ``commands`` raises :class:`ValueError` naming
+        it and listing the declared ones.
         """
         if name == "alt":
             raise ValueError(
@@ -711,15 +798,21 @@ class PresentationTemplateBase:
                 "'markdown alternate' block"
             )
         command = f"> {name.replace('_', ' ')}"
-        method = getattr(self, name, None)
-        if method is None:
+        declared = self._declared_commands()
+        if name not in declared:
+            loaded = ", ".join(config.templates) or "none"
             hint = (
-                ". A paragraph on the line right below a blockquote joins it: "
-                "leave a blank line between them"
+                " A paragraph on the line right below a blockquote joins it: "
+                "leave a blank line between them."
                 if len(name.split("_")) > 3
                 else ""
             )
-            raise ValueError(f"unknown blockquote method '{command}'{hint}")
+            raise ValueError(
+                f"'{command}' is not a command of the loaded templates (loaded "
+                f"templates: {loaded}). Declared commands: "
+                f"{', '.join(key.replace('_', ' ') for key in declared)}.{hint}"
+            )
+        method = getattr(self, name)
         try:
             eval_call(args, method)
         except TypeError as exc:
@@ -732,6 +825,15 @@ class PresentationTemplateBase:
                 "and scale are applied after construction, as a span property, "
                 "a '> modify' property or a method call."
             ) from None
+
+    @classmethod
+    def _declared_commands(cls) -> dict[str, str]:
+        """Return the ``commands`` of every class in the MRO, merged base-ward
+        first: an earlier-listed template's description stands."""
+        declared: dict[str, str] = {}
+        for klass in reversed(cls.__mro__):
+            declared.update(klass.__dict__.get("commands", {}))
+        return declared
 
     @classmethod
     def _declared_directive_properties(cls) -> dict[str, str]:
@@ -748,18 +850,24 @@ class PresentationTemplateBase:
 
         A property no class of the template stack declares in its
         ``directive_properties`` raises :class:`ValueError` naming it and
-        listing the declared ones.
+        listing the declared ones. An exception leaves with ``deck_line`` set
+        to the line of the deck file the directive's marker opens on.
         """
-        declared = self._declared_directive_properties()
-        for key in directive.props:
-            if key not in declared:
-                loaded = ", ".join(config.templates) or "none"
-                raise ValueError(
-                    f"{key!r} is not a '#>' directive property of the loaded "
-                    f"templates (loaded templates: {loaded}). Declared "
-                    f"properties: {', '.join(declared)}."
-                )
-        self.on_directive(directive)
+        try:
+            declared = self._declared_directive_properties()
+            for key in directive.props:
+                if key not in declared:
+                    loaded = ", ".join(config.templates) or "none"
+                    raise ValueError(
+                        f"{key!r} is not a '#>' directive property of the loaded "
+                        f"templates (loaded templates: {loaded}). Declared "
+                        f"properties: {', '.join(declared)}."
+                    )
+            self.on_directive(directive)
+        except Exception as exc:
+            if not hasattr(exc, "deck_line"):
+                exc.deck_line = directive.line
+            raise
 
     # --- Content ------------------------------------------------------------
     def add_paragraph(self, text: str) -> Text:
@@ -794,18 +902,18 @@ class PresentationTemplateBase:
         )
 
     def add_bullet_list(self, block: BulletList) -> None:
-        """Render a bullet list, one item per :meth:`_add_list_item` call.
+        """Render a bullet list, one item per :meth:`add_list_item` call.
 
         The nesting level rises by one for the list's items and drops back
         after them. A nested sub-list reached through an item's blocks picks
         the next level's bullet.
         """
-        self._list_level += 1
+        self.list_level += 1
         for item in block.items:
-            self._add_list_item(item)
-        self._list_level -= 1
+            self.add_list_item(item)
+        self.list_level -= 1
 
-    def _bullet_for_level(self, level: int) -> str:
+    def bullet_for_level(self, level: int) -> str:
         """Return the bullet symbol for a 1-based nesting ``level``.
 
         Reads ``list.bullet.symbols``; a level past the last entry reuses it.
@@ -813,7 +921,7 @@ class PresentationTemplateBase:
         bullets = config.get("list.bullet.symbols")
         return bullets[min(level, len(bullets)) - 1]
 
-    def _add_list_item(
+    def add_list_item(
         self,
         item: ListItem,
         *,
@@ -826,9 +934,12 @@ class PresentationTemplateBase:
         are dispatched as ordinary content while the ambient content indent is
         raised to the item's text column, so continuation paragraphs, images,
         method calls (``> pause``, ``> add image``) and nested sub-lists all land
-        under the item text and reveal in document order.
+        under the item text and reveal in document order. ``symbol`` is a key
+        of ``bullet_symbols`` or a :class:`~mate.core.drawable.Drawable`,
+        the bullet of the current :attr:`list_level` when omitted; ``spacing``
+        is the gap between symbol and text, ``list.bullet.gap`` when omitted.
         """
-        symbol = self._bullet_for_level(self._list_level) if symbol is None else symbol
+        symbol = self.bullet_for_level(self.list_level) if symbol is None else symbol
         spacing = config.get("list.bullet.gap") if spacing is None else spacing
 
         first, *rest = item.blocks
@@ -836,7 +947,7 @@ class PresentationTemplateBase:
             inlines_to_markdown(first.inlines), symbol=symbol, spacing=spacing
         )
 
-        _, bullet_width = self._make_bullet(symbol, config.get("text.color"))
+        _, bullet_width = self.make_bullet(symbol, config.get("text.color"))
         outer_indent = self.content_indent
         self.content_indent = outer_indent + bullet_width + spacing
         for block in rest:
@@ -861,23 +972,23 @@ class PresentationTemplateBase:
         between symbol and text. The text wraps within the region's remaining
         width and hangs-indents under itself; the symbol is centered on the
         first text line. Remaining keyword arguments are forwarded to
-        :class:`Text`. The item is a single :class:`Group`, so the region's
+        :class:`Text`: the wrapped lines are spaced by ``line_gap``, the
+        ``text.line_gap`` config value when not passed. The item is a single :class:`Group`, so the region's
         :meth:`~mate.composition.layout.Region.arrange` stacks whole items with
         its own gap, independent of blank lines in the source.
         """
         target_region = self.resolve_region(region)
         if symbol is None:
-            symbol = self._bullet_for_level(self._list_level or 1)
+            symbol = self.bullet_for_level(self.list_level or 1)
         spacing = config.get("list.bullet.gap") if spacing is None else spacing
         color = config.get("text.color") if color is None else color
 
         indent = self.content_indent
-        cap_height = self._cap_height()
-        bullet, bullet_width = self._make_bullet(symbol, color)
+        cap_height = self.cap_height()
+        bullet, bullet_width = self.make_bullet(symbol, color)
 
         text_x = bullet_width + spacing
         text_kwargs.setdefault("max_width", target_region.width - indent - text_x)
-        text_kwargs.setdefault("line_gap", target_region.arrange_gap)
         body = Text(text, pos=(text_x, 0), anchor="top-left", **text_kwargs)
 
         bullet.set_anchor("center")
@@ -891,14 +1002,26 @@ class PresentationTemplateBase:
         target_region.add(item)
         return item
 
-    def _make_bullet(self, symbol: str | Drawable, color: str) -> tuple[Drawable, float]:
-        """Return a filled bullet sized to the body cap height and its width."""
-        size = self._cap_height() * config.get("list.bullet.scale")
+    def make_bullet(self, symbol: str | Drawable, color: str) -> tuple[Drawable, float]:
+        """Return the bullet of a list item and its width in cm.
+
+        ``symbol`` is a key of ``bullet_symbols`` or a
+        :class:`~mate.core.drawable.Drawable`, filled in ``color``. Its
+        longest dimension is the cap height of the body font times
+        ``list.bullet.scale``; a :class:`Text` symbol keeps its own size.
+        The bullet is returned unplaced.
+        """
+        size = self.cap_height() * config.get("list.bullet.scale")
         bullet = self._make_bullet_symbol(symbol, size, color)
         return bullet, bullet.get_width()
 
-    def _cap_height(self) -> float:
-        """Return the height of ``"A"`` measured in the current body font."""
+    def cap_height(self) -> float:
+        """Return the cap height of the body font in cm.
+
+        The height of an ``"A"`` set in ``text.font`` at ``text.fontsize`` and
+        ``text.fontweight``, which is the measured height of one line of body
+        text. The font is measured once per font, size and weight.
+        """
         key = (
             config.get("text.font"),
             config.get("text.fontsize"),
@@ -954,16 +1077,16 @@ class PresentationTemplateBase:
         return shape
 
     def add_ordered_list(self, block: OrderedList) -> None:
-        """Render a numbered list, one item per :meth:`_add_list_item` call.
+        """Render a numbered list, one item per :meth:`add_list_item` call.
 
         An item's marker is its number and a period, set in the body font and
         counted from the list's start number. The nesting level rises for the
         items and drops back after them, as for a bullet list.
         """
-        self._list_level += 1
+        self.list_level += 1
         for number, item in enumerate(block.items, start=block.start):
-            self._add_list_item(item, symbol=Text(f"{number}."))
-        self._list_level -= 1
+            self.add_list_item(item, symbol=Text(f"{number}."))
+        self.list_level -= 1
 
     def add_title(self) -> Group:
         """Build the current slide's title."""
@@ -986,6 +1109,7 @@ class PresentationTemplateBase:
             )
             title_region.add(title)
             members.add(title)
+            slide.title_text = title
 
         if slide.subtitle is not None:
             subtitle_width = config.get("subtitle.max_width")
@@ -1004,6 +1128,120 @@ class PresentationTemplateBase:
 
         slide.add(members)
         return members
+
+    def check_first_line(self, operation: str) -> None:
+        """Raise when the current slide holds anything besides its title.
+
+        ``operation`` opens the message with the command's spelling
+        (``"tone"``). A command that changes what content is built from (the
+        geometry of a region, a color a text takes when it is added) is the
+        first line of its slide and calls this before the change. The title
+        is the slide's ``title_group``. Raises :class:`ValueError`.
+        """
+        slide = self.current_slide
+        if any(root is not slide.title_group for step in slide.steps for root in step):
+            raise ValueError(
+                f"'> {operation}' goes on the first line of the slide, before "
+                "its content"
+            )
+
+    def rebuild_title(self) -> Group:
+        """Build the current slide's title again and return its group.
+
+        For a command on the slide's first line that changes what the title
+        is built from: the width of its region, a color, a font size. The
+        slide holds its title alone (see :meth:`check_first_line`): the
+        slide's ``title_group`` leaves the slide, the ``title`` region is
+        emptied, the group's members leave any other region that stacks them,
+        the reveal steps the title's ``||`` markers opened close, and
+        :meth:`add_title` runs on the state the command set.
+        """
+        slide = self.current_slide
+        for name, region in self.layout.regions.items():
+            if name == "title":
+                region.remove_all()
+                continue
+            for member in slide.title_group.children:
+                if member in region.elements:
+                    region.remove(member)
+        slide.steps = [[]]
+        slide.reveals = []
+        slide.title_text = None
+        slide.title_group = self.add_title()
+        return slide.title_group
+
+    def _fit_title(self) -> None:
+        """Shrink the slide's title when the stack of the ``title`` region
+        is taller than the region, and arrange the region again.
+
+        Runs after the regions are arranged, on the boxes that pass measured.
+        The title is the slide's ``title_text``, or the first :class:`Text`
+        of the stack on a slide that names none. It takes the scale
+        :meth:`fit_text_height` finds, down to ``title.fit_min_scale``; every
+        other element of the stack and the gaps keep their size.
+        """
+        region = self.layout.regions.get("title")
+        if region is None:
+            return
+        title = self.current_slide.title_text
+        if title is None:
+            title = next((el for el in region.elements if isinstance(el, Text)), None)
+        if title is None or not any(el is title for el in region.elements):
+            return
+        room = region.height - (union_bbox(region.elements)[3] - title.get_height())
+        if self.fit_text_height([title], room) < 1.0:
+            region.arrange()
+
+    def fit_text_height(
+        self, texts: list[Text], height: float, min_scale: float | None = None
+    ) -> float:
+        """Shrink ``texts`` by one common scale until their heights add up to
+        ``height`` cm or less, and return the scale.
+
+        ``texts`` are stacked or free; ``height`` is the room their heights
+        share, less the gaps and any other element set between them. Texts
+        that fit are left alone and the scale is ``1.0``, at the cost of no
+        query when their boxes are measured. Otherwise the scales from
+        ``0.95`` down to ``min_scale`` in steps of ``0.05`` are measured in
+        one pass, each text wrapping again at its own ``max_width``, and the
+        largest that fits is applied: the font size and the line gap of each
+        text, and of every span inside it, are multiplied by it. When none
+        fits the texts take ``min_scale`` and stay taller than ``height``.
+        ``min_scale`` defaults to the ``title.fit_min_scale`` config value.
+
+        The texts keep their position: a region holding them is arranged
+        again by the caller, and a free text is placed after the call.
+        """
+        if min_scale is None:
+            min_scale = config.get("title.fit_min_scale")
+        if not 0 < min_scale <= 1:
+            raise ValueError(
+                f"the smallest scale of a text fit (title.fit_min_scale) is "
+                f"above 0 and at most 1, got {min_scale!r}"
+            )
+        measure_all(text for text in texts if text._bbox is None)
+        if sum(text.get_height() for text in texts) <= height + _FIT_TOLERANCE:
+            return 1.0
+
+        scales = [
+            percent / 100 for percent in range(95, 0, -5) if percent / 100 > min_scale
+        ] + [min_scale]
+        trials = []
+        for scale in scales:
+            copies = [text.copy() for text in texts]
+            for copy in copies:
+                _scale_text_size(copy, scale)
+            trials.append(copies)
+        measure_all(copy for copies in trials for copy in copies)
+        fitting = (
+            scale
+            for scale, copies in zip(scales, trials)
+            if sum(copy.get_height() for copy in copies) <= height + _FIT_TOLERANCE
+        )
+        scale = next(fitting, min_scale)
+        for text in texts:
+            _scale_text_size(text, scale)
+        return scale
 
     def on_directive(self, directive: Directive) -> None:
         """Handle an off-slide ``#>`` directive, fired at its position in the deck.
@@ -1040,15 +1278,16 @@ class PresentationTemplateBase:
 
         Stacks ``title`` and any of ``subtitle``, ``author`` and ``date`` found
         in ``props`` as text in the ``full_with_margins`` region, and places
-        ``logos`` with :meth:`_cover_logos` in that region; other properties are
-        ignored. A template overrides this to change the layout.
+        ``logos`` with :meth:`cover_logos` in that region; other properties are
+        ignored. A list for ``subtitle``, ``author`` or ``date`` sets one line
+        per item. A template overrides this to change the layout.
         """
         region = self.layout.get("full_with_margins").set_anchor("center-left")
         members = Group()
 
         logos = props.get("logos")
         if logos is not None:
-            for logo in self._cover_logos(logos, region):
+            for logo in self.cover_logos(logos, region):
                 members.add(logo)
 
         title_el = Text(
@@ -1062,43 +1301,40 @@ class PresentationTemplateBase:
         region.add(title_el)
         members.add(title_el)
 
-        subtitle = props.get("subtitle")
-        if subtitle is not None:
-            subtitle_el = Text(
-                subtitle,
-                font=config.get("cover.subtitle.font"),
-                fontsize=config.get("cover.subtitle.fontsize"),
-                weight=config.get("cover.subtitle.fontweight"),
-                fill_color=config.get("cover.subtitle.color"),
-                max_width=region.width,
-            )
-            region.add(subtitle_el)
-            members.add(subtitle_el)
-
-        meta = (("author", "cover.author"), ("date", "cover.author"))
-        if any(props.get(key) is not None for key, _ in meta):
-            region.add(VSpace(1))
-
-        for key, role in meta:
+        def add_lines(key: str, role: str, max_width: float | None = None) -> None:
             value = props.get(key)
             if value is None:
-                continue
-            line = Text(
-                value,
-                font=config.get(f"{role}.font"),
-                fontsize=config.get(f"{role}.fontsize"),
-                weight=config.get(f"{role}.fontweight"),
-                fill_color=config.get(f"{role}.color"),
-            )
-            region.add(line)
-            members.add(line)
+                return
+            for item in [value] if isinstance(value, str) else value:
+                line = Text(
+                    item,
+                    font=config.get(f"{role}.font"),
+                    fontsize=config.get(f"{role}.fontsize"),
+                    weight=config.get(f"{role}.fontweight"),
+                    fill_color=config.get(f"{role}.color"),
+                    max_width=max_width,
+                )
+                region.add(line)
+                members.add(line)
+
+        add_lines("subtitle", "cover.subtitle", max_width=region.width)
+        if any(props.get(key) is not None for key in ("author", "date")):
+            region.add(VSpace(1))
+        add_lines("author", "cover.author")
+        add_lines("date", "cover.author")
 
         self.current_slide.add(members)
         return members
 
-    def _cover_logos(self, logos: str | list[str], frame: Region) -> list[Image]:
-        """Return one :class:`Image` per path in ``logos``, set in a row at the
-        ``cover.logos.anchor`` point of ``frame``."""
+    def cover_logos(self, logos: str | list[str], frame: Region) -> list[Image]:
+        """Return the logos of a cover, set in a row inside ``frame``.
+
+        ``logos`` is one image path or a list of them. Each becomes an
+        :class:`Image` ``cover.logos.height`` cm tall; the row is spaced by
+        ``cover.logos.gap`` and sits at the ``cover.logos.anchor`` point of
+        ``frame``. The images are returned placed and attached to no slide
+        and no region.
+        """
         anchor = config.get("cover.logos.anchor")
         paths = [logos] if isinstance(logos, str) else logos
         row = [Image(path, height=config.get("cover.logos.height")) for path in paths]
@@ -1162,20 +1398,20 @@ class PresentationTemplateBase:
         keyword arguments are forwarded to :class:`Text`. With no ``text_align``,
         the wrapped lines follow ``align`` (see :meth:`Text.get_text_align`), so a
         single ``align`` both places the box and aligns its lines; pass
-        ``text_align`` to override only the lines. ``line_gap`` defaults to the
-        region's ``arrange_gap``, so a wrapped paragraph's inter-line gap matches
-        the gap between elements stacked in the region.
+        ``text_align`` to override only the lines. The wrapped lines are
+        spaced by ``line_gap``, the ``text.line_gap`` config value when not
+        passed; the region's ``arrange_gap`` spaces the text from the elements
+        stacked around it.
 
         With ``floating=True`` the text is not added to the region: the region's
         :meth:`~mate.composition.layout.Region.arrange` does not stack it and it
         keeps the ``pos``/``anchor`` passed in ``text_kwargs``. Setting either of
         those without it raises :class:`ValueError`.
         """
-        _check_placement_options("add text", floating, text_kwargs)
+        check_placement_options("add text", floating, text_kwargs)
         target_region = self.resolve_region(region)
         indent = self.content_indent
         text_kwargs.setdefault("max_width", target_region.width - indent)
-        text_kwargs.setdefault("line_gap", target_region.arrange_gap)
         el = Text(text, align=align, **text_kwargs)
         el.indent = indent
         self.current_slide.add(el)
@@ -1203,7 +1439,7 @@ class PresentationTemplateBase:
         props = eval_props(options)
         region = props.pop("region", region)
         code_kwargs = {**code_kwargs, **props}
-        valid_options = _code_options(code_class)
+        valid_options = _fence_options(code_class, Code)
         unknown = sorted(set(code_kwargs) - valid_options)
         if unknown:
             names = ", ".join(repr(u) for u in unknown)
@@ -1230,6 +1466,67 @@ class PresentationTemplateBase:
         """
         target_region, kwargs = self.resolve_code_options(options, region, code_kwargs)
         el = Code(source, language=language, **kwargs)
+        el.indent = self.content_indent
+        self.current_slide.add(el)
+        target_region.add(el)
+        return el
+
+    def resolve_table_options(
+        self,
+        options: str,
+        region: str,
+        table_kwargs: dict,
+        table_class: type[Table] = Table,
+    ) -> tuple[Region, dict]:
+        """Resolve a table fence's options into a target region and keyword arguments.
+
+        ``options`` is the fence's verbatim property text (e.g.
+        ``rules="grid", width="80%"``): each entry becomes a ``table_class``
+        keyword argument, with ``region=<name>`` selecting the target region;
+        entries win over ``table_kwargs``. An option that is not a
+        ``table_class`` parameter raises :class:`ValueError` naming it.
+        ``width`` is a length in cm or a ``"<n>%"`` string read as that
+        percentage of the region's width, less the ambient indent, and comes
+        back in cm. The returned arguments cap the table at that same
+        available width unless ``max_width`` is among them.
+        """
+        props = eval_props(options)
+        region = props.pop("region", region)
+        table_kwargs = {**table_kwargs, **props}
+        valid_options = _fence_options(table_class, Table)
+        unknown = sorted(set(table_kwargs) - valid_options)
+        if unknown:
+            names = ", ".join(repr(u) for u in unknown)
+            valid = ", ".join(sorted(valid_options | {"region"}))
+            raise ValueError(f"unknown table option(s) {names}; valid: {valid}")
+        target_region = self.resolve_region(region)
+        available = target_region.width - self.content_indent
+        table_kwargs["width"] = self.resolve_picture_extent(
+            table_kwargs.get("width"), available
+        )
+        table_kwargs.setdefault("max_width", available)
+        return target_region, table_kwargs
+
+    def add_table(
+        self,
+        rows: list | str,
+        options: str = "",
+        region: str = "active",
+        **table_kwargs,
+    ) -> Table:
+        """Create a :class:`~mate.elements.table.Table` and add it to a
+        region and the slide.
+
+        ``rows`` is a list of rows or the text of a Markdown pipe table (see
+        :class:`~mate.elements.table.Table`). ``options`` is a table fence's
+        verbatim property text; see :meth:`resolve_table_options`. A template
+        building another :class:`Table` subclass overrides this method and
+        instantiates its own.
+        """
+        target_region, kwargs = self.resolve_table_options(
+            options, region, table_kwargs
+        )
+        el = Table(rows, **kwargs)
         el.indent = self.content_indent
         self.current_slide.add(el)
         target_region.add(el)
@@ -1289,9 +1586,9 @@ class PresentationTemplateBase:
         keeps the ``pos``/``anchor`` passed in ``image_kwargs``. Setting either of
         those without it raises :class:`ValueError`.
         """
-        _check_placement_options("add image", floating, image_kwargs)
+        check_placement_options("add image", floating, image_kwargs)
         target_region = self.resolve_region(region)
-        width_cm, height_cm = self._resolve_picture_extents(
+        width_cm, height_cm = self.resolve_picture_extents(
             width,
             height,
             target_region,
@@ -1332,9 +1629,9 @@ class PresentationTemplateBase:
         it and it keeps the ``pos``/``anchor`` passed in ``video_kwargs``.
         Setting either of those without it raises :class:`ValueError`.
         """
-        _check_placement_options("add video", floating, video_kwargs)
+        check_placement_options("add video", floating, video_kwargs)
         target_region = self.resolve_region(region)
-        width_cm, height_cm = self._resolve_picture_extents(
+        width_cm, height_cm = self.resolve_picture_extents(
             width,
             height,
             target_region,
@@ -1378,7 +1675,7 @@ class PresentationTemplateBase:
         it keeps the coordinates authored in the file. Setting ``pos`` or
         ``anchor`` without it raises :class:`ValueError`.
         """
-        _check_placement_options(
+        check_placement_options(
             "add mate figure", floating, {"pos": pos, "anchor": anchor}
         )
         target_region = self.resolve_region(region)
@@ -1815,7 +2112,7 @@ class PresentationTemplateBase:
             (image_top - cy * full_h) - (clone_y + clone_h / 2),
         )
 
-    def _resolve_picture_extents(
+    def resolve_picture_extents(
         self,
         width: float | str | None,
         height: float | str | None,
@@ -1833,8 +2130,8 @@ class PresentationTemplateBase:
         and is called only then.
         """
         available_width = target_region.width - self.content_indent
-        width_cm = self._resolve_picture_extent(width, available_width)
-        height_cm = self._resolve_picture_extent(height, target_region.height)
+        width_cm = self.resolve_picture_extent(width, available_width)
+        height_cm = self.resolve_picture_extent(height, target_region.height)
         if width_cm is None and height_cm is None:
             natural = natural_picture()
             picture_aspect = natural.get_width() / natural.get_height()
@@ -1846,7 +2143,7 @@ class PresentationTemplateBase:
         return width_cm, height_cm
 
     @staticmethod
-    def _resolve_picture_extent(
+    def resolve_picture_extent(
         value: float | str | None, region_extent: float
     ) -> float | None:
         """Resolve a picture dimension to cm.

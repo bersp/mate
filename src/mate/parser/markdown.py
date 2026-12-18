@@ -9,9 +9,11 @@ bold/italic/code, ``||`` reveal markers (escapable as ``\||``), hard line
 breaks (a trailing backslash or two trailing spaces before a newline),
 Typst-style ``$...$`` and ``$$...$$`` math, bullet and ordered lists (a nested
 list follows its item's text), in-body headings, fenced code blocks
-(``python mate`` runs as Python, ``markdown <name>`` is a directive body,
-anything else is displayed code), and blockquotes that call a presentation
-method, one ``> method name : args`` (or no-arg ``> method name``) call per line.
+(``python mate`` runs as Python, ``markdown table`` holds a table,
+``markdown <name>`` is a directive body, anything else is displayed code), pipe
+tables (a row of ``|`` separated cells followed by a ``|---|`` delimiter row),
+and blockquotes that call a presentation method, one ``> method name : args``
+(or no-arg ``> method name``) call per line.
 Math spans are carved out before emphasis parsing so their ``*``/``_`` are not
 consumed as markup. Text in angle brackets is literal text: no HTML and no
 autolinks. Unsupported constructs raise at parse time.
@@ -49,11 +51,18 @@ from .ir import (
     ParsedSlide,
     Pause,
     PythonBlock,
+    TableBlock,
     TextRun,
 )
 from ..core.directive import Directive
 
 _FRONTMATTER_RE = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*\n?", re.DOTALL)
+
+# The line under a pipe table's header row: pipes, dashes and colons only.
+_TABLE_DELIMITER_RE = re.compile(r"\|[|:\s-]*-[|:\s-]*")
+
+# The fence a pipe table written in the body is read through.
+_TABLE_FENCE = "```markdown table"
 
 
 def _tokenize(text: str) -> SyntaxTreeNode:
@@ -76,6 +85,7 @@ def parse_markdown(source: str) -> ParsedDocument:
     frontmatter, body = _split_frontmatter(source)
     first_line = source.count("\n", 0, len(source) - len(body)) + 1
     body, lines = _separate_math_blocks(body, first_line)
+    body, lines = _fence_pipe_tables(body, lines)
     tree = _tokenize(body)
 
     doc = ParsedDocument(frontmatter=frontmatter)
@@ -84,7 +94,7 @@ def parse_markdown(source: str) -> ParsedDocument:
 
     for node in tree.children:
         if _directive_marker(node):
-            pending_directive = Directive()
+            pending_directive = Directive(lines[node.map[0]])
             # The directive enters the stream at its marker position; a trailing
             # blockquote mutates this same object in place with its props.
             doc.items.append(pending_directive)
@@ -152,10 +162,11 @@ def _apply_directive_props(directive: Directive, node: SyntaxTreeNode) -> None:
 
     Each non-blank line is ``key: value``; the value is read as a Python literal
     (``True``, ``42``, ``(1, 0)``, a quoted string, ...) when it parses as one,
-    otherwise kept as the raw string. The result is stored in
-    :attr:`Directive.props` under ``key``. Keys are not validated here — the
-    consuming template decides which are meaningful. A malformed line or an
-    empty value raises :class:`ValueError`.
+    as a list when it is one written without quotes (``[Ana Perez, Bo Li]``,
+    see :func:`_unquoted_list`), otherwise kept as the raw string. The result
+    is stored in :attr:`Directive.props` under ``key``. Keys are not validated
+    here: the consuming template decides which are meaningful. A malformed
+    line, an empty value or an empty list item raises :class:`ValueError`.
     """
     for line in _blockquote_lines(node, "'key: value' directive property"):
         key, sep, value = line.partition(":")
@@ -168,7 +179,64 @@ def _apply_directive_props(directive: Directive, node: SyntaxTreeNode) -> None:
         try:
             directive.props[key] = ast.literal_eval(value)
         except (ValueError, SyntaxError):
-            directive.props[key] = value
+            items = _unquoted_list(value)
+            if items is None:
+                directive.props[key] = value
+            elif "" in items:
+                raise ValueError(
+                    f"directive property {key!r} has an empty item in its "
+                    f"list: {value!r}"
+                ) from None
+            else:
+                directive.props[key] = [_literal_or_text(item) for item in items]
+
+
+def _literal_or_text(text: str) -> object:
+    """Return ``text`` read as a Python literal, or ``text`` itself when it
+    is none."""
+    try:
+        return ast.literal_eval(text)
+    except (ValueError, SyntaxError):
+        return text
+
+
+def _unquoted_list(value: str) -> list[str] | None:
+    """Return the items of ``value`` when it is a bracketed list, else ``None``.
+
+    A list opens with a ``[`` that the ``]`` ending the value closes
+    (``[draft] notes`` and ``[a] and [b]`` are text). Its items are cut at
+    each comma and stripped; a comma inside a nested ``[...]`` or inside an
+    item written whole in quotes (``["Perez, Ana", Bo Li]``) belongs to the
+    item. A comma before the closing bracket adds no item.
+    """
+    if not (value.startswith("[") and value.endswith("]")):
+        return None
+    items: list[str] = []
+    start = 1
+    depth = 0
+    quote = None
+    for index in range(1, len(value) - 1):
+        char = value[index]
+        if quote is not None:
+            if char == quote and value[index - 1] != "\\":
+                quote = None
+        elif char in "\"'" and not value[start:index].strip():
+            quote = char
+        elif char == "[":
+            depth += 1
+        elif char == "]":
+            depth -= 1
+            if depth < 0:
+                return None
+        elif char == "," and depth == 0:
+            items.append(value[start:index].strip())
+            start = index + 1
+    if depth or quote is not None:
+        return None
+    last = value[start:-1].strip()
+    if last:
+        items.append(last)
+    return items
 
 
 def _split_frontmatter(source: str) -> tuple[FrontMatter, str]:
@@ -217,6 +285,53 @@ def _separate_math_blocks(source: str, first_line: int) -> tuple[str, list[int]]
         out.append(line)
         lines.append(number)
     return "\n".join(out), lines
+
+
+def _fence_pipe_tables(source: str, lines: list[int]) -> tuple[str, list[int]]:
+    """Enclose every pipe table of ``source`` in a ``markdown table`` fence.
+
+    A table opens on a line starting with ``|`` followed by a delimiter line
+    (``|``, ``-`` and ``:`` only) and runs over every following line starting
+    with ``|``, a ``||`` reveal line included. The fence takes the indentation
+    of the header row, which keeps a table inside the list item it is written
+    in. Lines inside a fenced code block or a ``$$`` block are left untouched.
+
+    ``lines`` holds the deck line of each line of ``source``; returns the text
+    and the same mapping for its lines.
+    """
+    rows = source.split("\n")
+    out: list[str] = []
+    out_lines: list[int] = []
+    in_code = False
+    in_math = False
+    index = 0
+    while index < len(rows):
+        row = rows[index]
+        stripped = row.strip()
+        if not in_math and (stripped.startswith("```") or stripped.startswith("~~~")):
+            in_code = not in_code
+        elif not in_code and stripped == "$$":
+            in_math = not in_math
+        elif (
+            not in_code
+            and not in_math
+            and stripped.startswith("|")
+            and stripped != "||"
+            and index + 1 < len(rows)
+            and _TABLE_DELIMITER_RE.fullmatch(rows[index + 1].strip())
+        ):
+            end = index + 2
+            while end < len(rows) and rows[end].lstrip().startswith("|"):
+                end += 1
+            indent = row[: len(row) - len(row.lstrip())]
+            out += [f"{indent}{_TABLE_FENCE}", *rows[index:end], f"{indent}```"]
+            out_lines += [lines[index], *lines[index:end], lines[end - 1]]
+            index = end
+            continue
+        out.append(row)
+        out_lines.append(lines[index])
+        index += 1
+    return "\n".join(out), out_lines
 
 
 def _build_frontmatter(data: dict) -> FrontMatter:
@@ -307,6 +422,8 @@ def _fold_block(node: SyntaxTreeNode, lines: list[int]) -> Block:
             name, _, args = rest.partition(":")
             if lang.strip() == "python" and name.strip() == "mate":
                 return PythonBlock(node.content, line)
+            if lang.strip() == "markdown" and name.strip() == "table":
+                return TableBlock(args.strip(), node.content, line)
             if lang.strip() == "markdown":
                 return FencedBlock(
                     name.strip().replace(" ", "_"),
@@ -323,6 +440,7 @@ def _fold_body(text: str, first_line: int) -> list[Block]:
     """Parse a Markdown ``text`` body (no slide title) into a list of blocks,
     ``first_line`` being the line of the deck file it opens on."""
     text, lines = _separate_math_blocks(text, first_line)
+    text, lines = _fence_pipe_tables(text, lines)
     blocks: list[Block] = []
     for node in _tokenize(text).children:
         if node.type == "blockquote":

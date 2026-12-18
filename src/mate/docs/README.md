@@ -752,7 +752,7 @@ class MyCode(Code):
             top_y = -self.padding - index * self.line_step
             line = Text(None, font=self.font, fontsize=self.fontsize,
                         fill_color=self.color, pos=(self.padding, top_y), anchor="top-left")
-            line._take_children(leaves)
+            line.take_children(leaves)
             members.append(line)
         return members
 
