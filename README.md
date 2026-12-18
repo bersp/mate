@@ -1,6 +1,9 @@
 <h1 align="center">
     <a href="https://github.com/bersp/mate">
-        <img src="https://raw.githubusercontent.com/bersp/mate/main/.github/assets/logo.png" alt="mate" width="90%">
+        <picture>
+            <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/bersp/mate/main/.github/assets/mate-logo-dark.svg">
+            <img src="https://raw.githubusercontent.com/bersp/mate/main/.github/assets/mate-logo-light.svg" alt="mate" width="70%">
+        </picture>
     </a>
 </h1>
 
@@ -16,11 +19,16 @@
     <a href="https://pypi.org/project/yerba/"><img src="https://img.shields.io/pypi/v/yerba?label=pip%20install%20yerba" alt="pip install yerba"></a>
     <a href="https://github.com/bersp/mate/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/yerba" alt="License: MIT"></a>
 </p>
-<br />
 
 `mate` is a Python application for creating presentations by writing Markdown files. The goal is to build aesthetically pleasing presentations in a short amount of time while staying highly customizable and versatile: the content is plain Markdown, and the details can be tweaked with a short, clean syntax (or at least that's the intention).
 
 That clean syntax also makes it easy to write slides with an LLM. A deck is a single text file with very little syntax, and a model can write a decent first version from your notes. From there you can keep working on it by hand or ask the model for changes.
+
+<p align="center">
+    <a href="https://github.com/bersp/mate/blob/main/.github/assets/showcase-full.webp"><img src="https://raw.githubusercontent.com/bersp/mate/main/.github/assets/showcase-bento.webp" alt="Example slides" width="100%"></a>
+    <br>
+    <sub>Example slides with different templates.</sub>
+</p>
 
 ## Features
 
