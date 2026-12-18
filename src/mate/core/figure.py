@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from ..backends.typst import DOCUMENT_SUFFIXES, check_output_suffix
 from ..backends.typst import TypstRenderer as _Renderer
 from ..composition.checks import find_collisions, log_collisions
 from ..config import config
@@ -38,11 +39,14 @@ class Figure:
         Measures every element in one pass and translates them in place to
         centre the union bbox at the origin; the page matches the union's
         size exactly. A repeated ``write`` translates by zero. The suffix of
-        ``path`` picks the output format and ``ppi`` the resolution of a
-        raster one. Raises if no element has been added.
+        ``path`` picks the output format: ``.pdf``, ``.png`` or ``.svg``, in
+        lowercase. ``ppi`` is the resolution of a ``.png`` in pixels per inch
+        and is unused by the other formats. Raises if no element has been
+        added or on any other suffix.
         """
         if not self.elements:
             raise RuntimeError("the figure has no elements; call .add() before write().")
+        check_output_suffix(Path(path), DOCUMENT_SUFFIXES, "Figure.write")
         measure_all(self.elements)
         cx, cy, w, h = union_bbox(self.elements)
         for el in self.elements:

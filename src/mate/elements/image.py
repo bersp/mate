@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from ..core.element import Anchor, Element, HAlign, Placement
+from ..core.element import Anchor, HAlign, Placement
 from ..core.registry import IDKey
 from ..core.vec import VecLike
+from .picture import Picture
 
 Window = tuple[float, float, float, float]
 
@@ -35,7 +36,7 @@ def _checked_window(window: Window | None, name: str) -> Window | None:
     return window
 
 
-class Image(Element):
+class Image(Picture):
     """Image loaded from a file, sized by the backend.
 
     ``crop`` names the sub-rectangle of the file the element draws. The
@@ -93,6 +94,9 @@ class Image(Element):
         id: IDKey | list[IDKey] | None = None,
     ) -> None:
         super().__init__(
+            path,
+            width=width,
+            height=height,
             pos=pos,
             anchor=anchor,
             align=align,
@@ -100,9 +104,6 @@ class Image(Element):
             z_order=z_order,
             id=id,
         )
-        self.path: str = path
-        self.width: float | None = width
-        self.height: float | None = height
         self.crop_window: Window | None = _checked_window(crop, "crop")
         self.mask_window: Window | None = None
 
@@ -148,26 +149,6 @@ class Image(Element):
         """Return the visible window ``(x, y, width, height)``, or ``None``."""
         return self.mask_window
 
-    def set_width(self, width: float | None) -> Image:
-        """Set the rendered width constraint in cm, or ``None`` to leave it free.
-
-        ``get_width`` reports the measured bbox width, not this constraint.
-        Geometric mutator: invalidates the bbox cache of this element's tree.
-        """
-        self.width = width
-        self._invalidate_tree()
-        return self
-
-    def set_height(self, height: float | None) -> Image:
-        """Set the rendered height constraint in cm, or ``None`` to leave it free.
-
-        ``get_height`` reports the measured bbox height, not this constraint.
-        Geometric mutator: invalidates the bbox cache of this element's tree.
-        """
-        self.height = height
-        self._invalidate_tree()
-        return self
-
     def set_crop(self, window: Window | None) -> None:
         """Set the drawn sub-rectangle, or clear it with ``None``.
 
@@ -187,6 +168,3 @@ class Image(Element):
         """
         self.mask_window = _checked_window(window, "mask")
         self._invalidate_tree()
-
-    def _repr_fields(self) -> str:
-        return f"path={self.path!r}"

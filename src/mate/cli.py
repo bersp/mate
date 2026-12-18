@@ -12,14 +12,24 @@ import sys
 import textwrap
 import threading
 import time
+import traceback
 from importlib.metadata import distribution
 from pathlib import Path
 
 from . import Presentation, __all__ as api_names, config
 from .backends.typst import _available_font_families
+from .backends.typst.markup import TypstError
 from .core.authoring import eval_call
+from .core.template import python_block_line
 from .log import logger
-from .parser import FrontMatter, MethodCall, ParsedDocument, ParsedSlide, parse_markdown
+from .parser import (
+    FrontMatter,
+    MethodCall,
+    ParsedDocument,
+    ParsedSlide,
+    inlines_to_markdown,
+    parse_markdown,
+)
 from .templates import built_in_templates
 
 _LLM_DOCS = Path(__file__).resolve().parent / "docs" / "llm_docs.md"
@@ -62,17 +72,25 @@ def _parse_args() -> argparse.Namespace:
         action="store_true",
         help="run every build-time check of the deck (see the 'warn.*' config keys)",
     )
-    parser.add_argument(
+    output_format = parser.add_mutually_exclusive_group()
+    output_format.add_argument(
         "--png",
         action="store_true",
         help="write one PNG per page, <deck>-<n>.png, instead of the PDF",
+    )
+    output_format.add_argument(
+        "--html",
+        action="store_true",
+        help="write one HTML file, <deck>.html, that shows the pages in a browser "
+        "and plays their videos, instead of the PDF",
     )
     parser.add_argument(
         "-o",
         "--out",
         type=Path,
         metavar="DIR",
-        help="the directory the build writes to, the deck's own by default",
+        help="the directory the build writes to, created when missing; the "
+        "deck's own by default",
     )
     parser.add_argument(
         "--figure",
@@ -97,8 +115,8 @@ def _parse_args() -> argparse.Namespace:
     args = parser.parse_args()
     if args.source is None and not (args.info or args.llm_docs):
         parser.error("the deck's Markdown file is required")
-    if args.out is not None and not args.out.is_dir():
-        parser.error(f"--out: no such directory: {args.out}")
+    if args.out is not None and args.out.exists() and not args.out.is_dir():
+        parser.error(f"--out: not a directory: {args.out}")
     return args
 
 
@@ -308,6 +326,41 @@ def _update_notice() -> str | None:
     )
 
 
+def _is_deck_error(exc: Exception) -> bool:
+    """Return whether ``exc`` reports a mistake in the deck: an error mate
+    raises for authored input, or any exception raised by the code of a
+    ``python mate`` block itself."""
+    if isinstance(exc, (ValueError, TypstError)):
+        return True
+    frames = traceback.extract_tb(exc.__traceback__)
+    return bool(frames) and python_block_line(frames[-1]) is not None
+
+
+def _deck_error_report(
+    exc: Exception, source_path: Path, slide: ParsedSlide | None, number: int | None
+) -> str:
+    """Return the line that reports ``exc``: ``<file>:<line>: slide <n>
+    (<title>): <message>``.
+
+    The line is the one the exception carries as ``deck_line``, or the line
+    of the title of ``slide``, the slide being built, numbered ``number``. An
+    exception other than a :class:`ValueError` has its type before its
+    message.
+    """
+    where = source_path.name
+    line = getattr(exc, "deck_line", None) or (slide.line if slide else None)
+    if line is not None:
+        where += f":{line}"
+    if slide is not None:
+        where += f": slide {number}"
+        if slide.title is not None:
+            where += f" ({inlines_to_markdown(slide.title)})"
+    message = str(exc)
+    if not isinstance(exc, (ValueError, TypstError)):
+        message = f"{type(exc).__name__}: {message}"
+    return f"{where}: {message}"
+
+
 def main() -> None:
     """Parse the command line and write the deck's slides to a PDF."""
     args = _parse_args()
@@ -318,28 +371,48 @@ def main() -> None:
         _print_info(args.source)
         return
     source_path = args.source
-    doc = load_deck(source_path)
-    if args.figure is not None:
-        _run_figure(args.figure, doc.frontmatter)
-        return
-    update_notice = _update_notice()
-    pres = Presentation(
-        str(source_path.with_suffix("")),
-        total_slides=_declared_slide_total(doc),
-        frontmatter=doc.frontmatter,
-    )
-    # After the front matter, which the flag overrides.
-    if args.warn:
-        _enable_warnings()
-    for item in doc.items:
-        if isinstance(item, ParsedSlide):
-            pres.new_slide()
-            pres.add_parsed_slide(item)
-            pres.end_slide()
+    # The slide being built, for the report of an error in it.
+    slide: ParsedSlide | None = None
+    try:
+        doc = load_deck(source_path)
+        if args.figure is not None:
+            _run_figure(args.figure, doc.frontmatter)
+            return
+        update_notice = _update_notice()
+        pres = Presentation(
+            str(source_path.with_suffix("")),
+            total_slides=_declared_slide_total(doc),
+            frontmatter=doc.frontmatter,
+        )
+        # After the front matter, which the flag overrides.
+        if args.warn:
+            _enable_warnings()
+        for item in doc.items:
+            if isinstance(item, ParsedSlide):
+                slide = item
+                pres.new_slide()
+                pres.add_parsed_slide(item)
+                pres.end_slide()
+                slide = None
+            else:
+                pres.run_directive(item)
+        out_dir = args.out if args.out is not None else source_path.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+        if args.png:
+            name = f"{source_path.stem}-{{n}}.png"
+        elif args.html:
+            name = f"{source_path.stem}.html"
         else:
-            pres.run_directive(item)
-    out_dir = args.out if args.out is not None else source_path.parent
-    name = f"{source_path.stem}-{{n}}.png" if args.png else f"{source_path.stem}.pdf"
-    pres.write(out_dir / name)
+            name = f"{source_path.stem}.pdf"
+        pres.write(out_dir / name)
+    except Exception as exc:
+        if not _is_deck_error(exc):
+            raise
+        number = len(pres.slides) if slide is not None else None
+        logger.error(
+            _deck_error_report(exc, source_path, slide, number),
+            extra={"markup": False, "highlighter": None},
+        )
+        sys.exit(1)
     if update_notice is not None:
         logger.info(update_notice, extra={"markup": True, "highlighter": None})

@@ -1,6 +1,7 @@
 from .code import Code
 from .group import Group
 from .image import Image
+from .picture import Picture
 from .shapes import (
     Arrow,
     ArrowTip,
@@ -22,6 +23,7 @@ from .shapes import (
 )
 from .spacing import HSpace, VSpace
 from .text import Text
+from .video import Video
 
 __all__ = [
     "Arrow",
@@ -41,10 +43,12 @@ __all__ = [
     "Line",
     "LineTo",
     "MoveTo",
+    "Picture",
     "Polygon",
     "QuadTo",
     "Rectangle",
     "Text",
     "TriangleTip",
     "VSpace",
+    "Video",
 ]

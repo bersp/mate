@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 from typing import Iterable
 
+import numpy as np
+
 from ..config import config
 from ..core.element import Element, measure_all, union_bbox
 from ..core.vec import Vec
@@ -193,17 +195,22 @@ def _segment_crosses_box(
     return True
 
 
-def _segments_cross(a: Segment, b: Segment) -> bool:
-    """Return whether two segments intersect."""
-    p1, p2 = a
-    q1, q2 = b
+def _any_segments_cross(first: list[Segment], second: list[Segment]) -> bool:
+    """Return whether a segment of ``first`` intersects one of ``second``."""
+    if not first or not second:
+        return False
+    a = np.array([(p.x, p.y, q.x, q.y) for p, q in first])[:, None, :]
+    b = np.array([(p.x, p.y, q.x, q.y) for p, q in second])[None, :, :]
 
-    def side(o: Vec, u: Vec, v: Vec) -> float:
-        return (u.x - o.x) * (v.y - o.y) - (u.y - o.y) * (v.x - o.x)
+    def side(line: np.ndarray, x: np.ndarray, y: np.ndarray) -> np.ndarray:
+        """The side of each ``line`` the points ``(x, y)`` fall on, by sign."""
+        return (line[..., 2] - line[..., 0]) * (y - line[..., 1]) - (
+            line[..., 3] - line[..., 1]
+        ) * (x - line[..., 0])
 
-    d1, d2 = side(q1, q2, p1), side(q1, q2, p2)
-    d3, d4 = side(p1, p2, q1), side(p1, p2, q2)
-    return d1 * d2 < 0 and d3 * d4 < 0
+    apart_from_second = side(b, a[..., 0], a[..., 1]) * side(b, a[..., 2], a[..., 3]) < 0
+    apart_from_first = side(a, b[..., 0], b[..., 1]) * side(a, b[..., 2], b[..., 3]) < 0
+    return bool((apart_from_second & apart_from_first).any())
 
 
 def _half_stroke(el: Element) -> float:
@@ -221,7 +228,7 @@ def _cross(
     marker, by box for everything else."""
     segments, other_segments = _segments_of(el), _segments_of(other)
     if segments is not None and other_segments is not None:
-        return any(_segments_cross(a, b) for a in segments for b in other_segments)
+        return _any_segments_cross(segments, other_segments)
     if segments is not None:
         half = _half_stroke(el)
         return any(_segment_crosses_box(s, half, other_bbox) for s in segments)
@@ -318,13 +325,32 @@ def _describe(el: Element) -> str:
     return _escape(label)
 
 
+def _is_unnamed_shape(el: Element) -> bool:
+    """Return whether a report line can only name ``el`` by its number."""
+    return not el.id and not (isinstance(el, Text) and el.get_text())
+
+
 def log_collisions(collisions: list[Collision], subject: str) -> None:
-    """Log one warning per collision, each line opening with ``subject``."""
+    """Log the collisions, each line opening with ``subject``.
+
+    A pair with a text or an element carrying an id gets a line of its own.
+    The pairs of shapes with neither are counted on one line.
+    """
+    unnamed = 0
     for a, b, area in collisions:
+        if _is_unnamed_shape(a) and _is_unnamed_shape(b):
+            unnamed += 1
+            continue
         logger.warning(
             rf"[yellow b]{subject}[/yellow b] [magenta]{_describe(a)}[/magenta] "
             rf"overlaps [magenta]{_describe(b)}[/magenta] over "
             rf"{area:.2f} cm2",
+            extra={"markup": True, "highlighter": None},
+        )
+    if unnamed:
+        logger.warning(
+            rf"[yellow b]{subject}[/yellow b] {unnamed} overlaps between shapes "
+            r"with no id; give a shape an id to have its overlaps listed",
             extra={"markup": True, "highlighter": None},
         )
 
