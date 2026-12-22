@@ -62,9 +62,7 @@ mate/
 │   ├── checks.py
 │   ├── layout.py
 │   └── utils.py
-├── templates/         # built-in presentation templates
-│   ├── simple.py
-│   └── flow.py
+├── templates/         # built-in presentation templates, one module per template
 ├── fonts/             # bundled font families, one directory per family, named as the family without its spaces
 ├── docs/              # user-facing reference (README.md) and the guide for language models (llm_docs.md)
 └── .mate_cache/       # regenerated artifacts (measurement, video previews); safe to delete
@@ -358,6 +356,8 @@ One check per `warn.*` config key, each a `find_*` returning what it found and a
 `resolve_code_options(options, region, code_kwargs, code_class=Code)` turns a code fence's verbatim property text into a target `Region` and the keyword arguments of a `Code`, resolving `region=` and defaulting `width` to the region's width minus the ambient indent. The valid option names come from `code_class`, walking every `__init__` from it down to `Code` (`_fence_options(element_class, base_class)`, which `resolve_table_options` runs from a table class down to `Table`): a subclass's own parameters are accepted as fence options and listed in the error for an unknown one. A template restyling code blocks overrides `add_code`, calls the helper with its class, and attaches the element to the slide and the region itself.
 
 A `Presentation` is built from Markdown with an optional leading `---` YAML front matter (`mate.parser.ir.FrontMatter`: `templates`, `config`, `colors`, `fonts`, `font_paths`). The driver assigns `config.templates` and `config.font_paths` (resolved relative to the Markdown file) before construction and passes the `FrontMatter` to `Presentation`. The value of a `#>` directive property is read by `_apply_directive_props`: a Python literal when it parses as one, a list when it is bracketed and no literal (`_unquoted_list` cuts `[Ana Perez, Bo Li]` at the commas outside a nested bracket pair and outside an item written whole in quotes, and each item is a literal or text), text otherwise. `PresentationTemplate.__init__` applies the front matter's `config`/`colors` after every template's `setup()` and before anything reads a value, so front-matter values take precedence over template values. Before that, `Presentation._load_fonts()` adds to `config.fonts` the declared families of the template stack, the ones in the front matter's `fonts`, and every bundled family its `config` gives to a key ending in `font`; a name in a `fonts` list that is not a bundled family raises.
+
+The preview deck of a built-in template is `examples/templates/<name>/<name>.md`, with its images in the `figures/` folder next to it.
 
 ### Why a uniform tree
 
