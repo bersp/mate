@@ -35,7 +35,7 @@ mate = "mate.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-mate = ["fonts/*/*.ttf", "fonts/*/*.otf", "fonts/*/OFL.txt", "fonts/*/LICENSE", "fonts/README.md", "docs/*.md", "html/*.js", "html/*.css"]
+mate = ["fonts/*/*.ttf", "fonts/*/*.otf", "fonts/*/OFL.txt", "fonts/*/LICENSE", "fonts/README.md", "docs/*.md", ".agents/skills/mate/*.md", ".agents/skills/mate/references/*.md", "html/*.js", "html/*.css"]
 
 [tool.ruff]
 line-length = 88

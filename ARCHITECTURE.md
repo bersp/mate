@@ -14,7 +14,7 @@ A Python-driven presentation tool.
 ```
 mate/
 ├── __init__.py        # public re-exports
-├── cli.py             # `mate <deck.md> [--warn] [--png | --sheet | --html] [--out DIR] [--figure FILE]` / `mate --info` / `mate --llm-docs` / `mate --version` entry point; a build writes `<deck>.pdf`, one `<deck>-<n>.png` per page with `--png`, every page in `<deck>-sheet.png` with `--sheet`, or `<deck>.html` with `--html`, and logs a notice when the daily PyPI check (cached under ~/.cache/mate) found a newer release. A mistake in the deck (a `ValueError`, a `TypstError`, or any exception raised in the code of a `python mate` block) is logged as `<deck>:<line>: slide <n> (<title>): <message>` and exits with status 1; any other exception keeps its traceback
+├── cli.py             # `mate <deck.md> [--warn] [--png | --sheet | --html] [--out DIR] [--figure FILE]` / `mate --info` / `mate --skill [REFERENCE]` / `mate --version` entry point; a build writes `<deck>.pdf`, one `<deck>-<n>.png` per page with `--png`, every page in `<deck>-sheet.png` with `--sheet`, or `<deck>.html` with `--html`, and logs a notice when the daily PyPI check (cached under ~/.cache/mate) found a newer release. A mistake in the deck (a `ValueError`, a `TypstError`, or any exception raised in the code of a `python mate` block) is logged as `<deck>:<line>: slide <n> (<title>): <message>` and exits with status 1; any other exception keeps its traceback
 ├── config.py          # process-global `config` singleton (slide size, color palette)
 ├── log.py             # process-global `mate` logger
 ├── cache.py           # `CACHE_DIR`, the `.mate_cache/` directory of the files a build regenerates
@@ -64,7 +64,8 @@ mate/
 │   └── utils.py
 ├── templates/         # built-in presentation templates, one module per template
 ├── fonts/             # bundled font families, one directory per family, named as the family without its spaces
-├── docs/              # user-facing reference (README.md) and the guide for language models (llm_docs.md)
+├── docs/              # user-facing reference (README.md)
+├── .agents/skills/mate/  # the guide for AI agents that write decks, an Agent Skill: `SKILL.md` holds what a common deck needs, and each file of `references/` one subject, opened when a deck calls for it. `mate --skill` prints the first, `mate --skill <reference>` one of the others
 └── .mate_cache/       # regenerated artifacts (measurement, video previews); safe to delete
 ```
 

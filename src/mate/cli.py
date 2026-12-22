@@ -32,7 +32,7 @@ from .parser import (
 )
 from .templates import template_descriptions
 
-_LLM_DOCS = Path(__file__).resolve().parent / "docs" / "llm_docs.md"
+_SKILL_DIR = Path(__file__).resolve().parent / ".agents" / "skills" / "mate"
 _PYPI_URL = "https://pypi.org/pypi/yerba/json"
 _UPDATE_CHECK_INTERVAL = 24 * 60 * 60  # seconds between two PyPI requests
 
@@ -53,6 +53,20 @@ class _PrintVersion(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None) -> None:
         print(f"mate {distribution('yerba').version}")
         parser.exit()
+
+
+def _skill_files() -> list[Path]:
+    """Return the main file of the agent skill, then its references by name."""
+    references = (_SKILL_DIR / "references").glob("*.md")
+    return [_SKILL_DIR / "SKILL.md", *sorted(references)]
+
+
+def _print_skill(name: str) -> None:
+    """Print the file ``name`` of the agent skill, the folder after the main one."""
+    path = next(path for path in _skill_files() if path.stem == name)
+    print(path.read_text(encoding="utf-8"))
+    if name == "SKILL":
+        print(f"This guide is installed in {_SKILL_DIR}")
 
 
 def _parse_args() -> argparse.Namespace:
@@ -112,13 +126,17 @@ def _parse_args() -> argparse.Namespace:
         "the one that deck builds with",
     )
     parser.add_argument(
-        "--llm-docs",
-        action="store_true",
-        help="print the documentation written for a language model that authors "
-        "decks, then exit",
+        "--skill",
+        nargs="?",
+        const="SKILL",
+        choices=[path.stem for path in _skill_files()],
+        metavar="REFERENCE",
+        help="print the guide for an AI agent that writes decks and the folder it "
+        "is in, then exit; with a name, print that reference of the guide: "
+        + ", ".join(path.stem for path in _skill_files()[1:]),
     )
     args = parser.parse_args()
-    if args.source is None and not (args.info or args.llm_docs):
+    if args.source is None and not (args.info or args.skill):
         parser.error("the deck's Markdown file is required")
     if args.out is not None and args.out.exists() and not args.out.is_dir():
         parser.error(f"--out: not a directory: {args.out}")
@@ -391,10 +409,10 @@ def _deck_error_report(
 def main() -> None:
     """Parse the command line and write the deck's slides to a PDF."""
     args = _parse_args()
-    if args.llm_docs or args.info:
+    if args.skill or args.info:
         try:
-            if args.llm_docs:
-                print(_LLM_DOCS.read_text(encoding="utf-8"))
+            if args.skill:
+                _print_skill(args.skill)
             else:
                 _print_info(args.source)
             sys.stdout.flush()
