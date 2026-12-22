@@ -79,6 +79,11 @@ def _parse_args() -> argparse.Namespace:
         help="write one PNG per page, <deck>-<n>.png, instead of the PDF",
     )
     output_format.add_argument(
+        "--sheet",
+        action="store_true",
+        help="write every page in one PNG, <deck>-sheet.png, instead of the PDF",
+    )
+    output_format.add_argument(
         "--html",
         action="store_true",
         help="write one HTML file, <deck>.html, that shows the pages in a browser "
@@ -429,11 +434,13 @@ def main() -> None:
         out_dir.mkdir(parents=True, exist_ok=True)
         if args.png:
             name = f"{source_path.stem}-{{n}}.png"
+        elif args.sheet:
+            name = f"{source_path.stem}-sheet.png"
         elif args.html:
             name = f"{source_path.stem}.html"
         else:
             name = f"{source_path.stem}.pdf"
-        pres.write(out_dir / name)
+        pres.write(out_dir / name, sheet=args.sheet)
     except Exception as exc:
         if not _is_deck_error(exc):
             raise

@@ -335,6 +335,26 @@ class TypstRenderer:
         """
         self._compile(pages, canvas, output=str(path), ppi=ppi)
 
+    def compile_sheet(
+        self,
+        pages: list[list[str]],
+        canvas: tuple[float, float],
+        path: str | Path,
+    ) -> None:
+        """Compile ``pages`` of placements into one ``.png`` at ``path``.
+
+        The image holds the pages in reading order, in rows of three on gray,
+        each 640 pixels wide.
+        """
+        width, _ = canvas
+        self._compile(
+            pages,
+            canvas,
+            columns=3,
+            output=str(path),
+            ppi=640 * 2.54 / width,
+        )
+
     def compile_svg_deck(
         self,
         pages: list[list[str]],
@@ -369,14 +389,18 @@ class TypstRenderer:
         )
 
     def _document_source(
-        self, pages: list[list[str]], canvas: tuple[float, float]
+        self,
+        pages: list[list[str]],
+        canvas: tuple[float, float],
+        columns: int | None = None,
     ) -> tuple[str, str]:
         """Return the document source of ``pages`` and its preamble.
 
-        Consecutive pages are separated by ``#pagebreak()``. A placement that
-        occurs more than once in the document is bound once with ``#let``
-        after the page setup, and each occurrence references the binding:
-        Typst parses and evaluates it once. The curve bindings of
+        Consecutive pages are separated by ``#pagebreak()``; with ``columns``,
+        they are the cells of a grid of that many columns on a single page. A
+        placement that occurs more than once in the document is bound once with
+        ``#let`` after the page setup, and each occurrence references the
+        binding: Typst parses and evaluates it once. The curve bindings of
         :meth:`render_snapshots` precede the placement bindings. The preamble
         is :func:`_preamble`, the page setup and the curve bindings.
         """
@@ -394,21 +418,41 @@ class TypstRenderer:
             if count > 1:
                 bindings[line] = f"__placement_{len(bindings)}"
         definitions = "".join(f"#let {name} = [{line}]\n" for line, name in bindings.items())
-        body = "\n#pagebreak()\n".join(
+        bodies = [
             "\n".join(f"#{bindings[line]}" if line in bindings else line for line in page)
             for page in pages
-        )
+        ]
+        if columns is None:
+            body = "\n#pagebreak()\n".join(bodies)
+        else:
+            gap = width / 50
+            sheet_width = columns * width + (columns + 1) * gap
+            cells = "".join(
+                f"box(width: {width}cm, height: {height}cm, fill: white, clip: true)"
+                f"[{page_body}\n],\n"
+                for page_body in bodies
+            )
+            body = (
+                f"#set page(width: {sheet_width}cm, height: auto, margin: {gap}cm, "
+                f"fill: luma(60%))\n"
+                f"#grid(columns: {columns}, gutter: {gap}cm,\n{cells})"
+            )
         return preamble + definitions + "\n" + body + "\n", preamble
 
     def _compile(
-        self, pages: list[list[str]], canvas: tuple[float, float], **options
+        self,
+        pages: list[list[str]],
+        canvas: tuple[float, float],
+        columns: int | None = None,
+        **options,
     ) -> bytes | list[bytes] | None:
         """Compile the document source of ``pages`` with the compiler ``options``.
 
-        Returns what the compiler returns. A rejected document raises
-        :class:`TypstError` naming the first page that fails on its own.
+        ``columns`` is the one :meth:`_document_source` takes. Returns what the
+        compiler returns. A rejected document raises :class:`TypstError` naming
+        the first page that fails on its own.
         """
-        source, preamble = self._document_source(pages, canvas)
+        source, preamble = self._document_source(pages, canvas, columns)
         try:
             return typst.compile(
                 source.encode("utf-8"),

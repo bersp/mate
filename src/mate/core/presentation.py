@@ -270,22 +270,30 @@ class Presentation(PresentationTemplateBase):
                     collisions.append((a, b, area))
         log_collisions(collisions, f"Slide {number}")
 
-    def write(self, path: str | Path | None = None, ppi: float | None = None) -> None:
+    def write(
+        self,
+        path: str | Path | None = None,
+        ppi: float | None = None,
+        sheet: bool = False,
+    ) -> None:
         """Compile the closed slides into a file at ``path``.
 
         ``path`` defaults to ``<name>.pdf`` in the working directory; its
         suffix picks the output format: ``.pdf``, ``.png``, ``.svg`` or
         ``.html``, in lowercase. A ``.html`` path writes one self-contained
         file that shows a page at a time and plays the videos and the
-        animations (see :func:`mate.html.write_html`). ``ppi`` is the resolution of a ``.png``
-        in pixels per inch and is unused by the other formats. Raises on any
-        other suffix, if any slide is still open (call
+        animations (see :func:`mate.html.write_html`). ``ppi`` is the
+        resolution of a ``.png`` in pixels per inch and is unused by the other
+        formats. ``sheet`` writes every page into one ``.png``, in rows of
+        three, at a resolution of its own, and takes no other suffix. Raises on
+        any other suffix, if any slide is still open (call
         :meth:`Presentation.end_slide` first) or, when ``total_slides`` was
         declared, if the slide counter ends anywhere else. A page file a
         build before this one numbered and this one does not write is removed.
         """
         path = Path(path) if path is not None else Path(f"{self.name}.pdf")
-        check_output_suffix(path, (*DOCUMENT_SUFFIXES, ".html"), "Presentation.write")
+        suffixes = (".png",) if sheet else (*DOCUMENT_SUFFIXES, ".html")
+        check_output_suffix(path, suffixes, "Presentation.write")
         open_count = sum(not s.is_sealed for s in self.slides)
         if open_count:
             raise RuntimeError(
@@ -306,7 +314,9 @@ class Presentation(PresentationTemplateBase):
         snapshots = [snap for s in self.slides for snap in s.snapshots]
         pages = [snap.placements for snap in snapshots]
         canvas = (self.width, self.height)
-        if path.suffix == ".html":
+        if sheet:
+            self._renderer.compile_sheet(pages, canvas, path)
+        elif path.suffix == ".html":
             from ..html import write_html
 
             deck = self._renderer.compile_svg_deck(
