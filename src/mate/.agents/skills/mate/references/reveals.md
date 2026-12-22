@@ -101,11 +101,37 @@ self.animate(ball, lambda el, t: el.shift((10 * t, 2 * math.sin(math.pi * t))), 
 ```
 ````
 
-A move, a rotation, a scale or a fade costs next to nothing at build time. A
-change of shape, colour, size or text draws one frame per 1/60 s of its
-duration: keep those short and few. A video keeps playing while its element
-moves, turns or scales, and shows its preview while one of the other changes
-plays on it.
+`move_to` works in it too, which is how an element follows a path:
+
+````markdown
+```python mate
+corners = [(-3, 1.5), (3, 1.5), (3, -1.5), (-3, -1.5), (-3, 1.5)]
+sides = [Line(a, b) for a, b in zip(corners, corners[1:])]
+
+def along(t):
+    """Return the point at fraction t of the path, every side in equal time."""
+    side = min(int(t * len(sides)), len(sides) - 1)
+    return sides[side].point_at(t * len(sides) - side)
+
+self.add_element(Polygon(corners[:-1], fill_opacity=0, stroke_color="gray", stroke_width=0.05))
+dot = self.add_element(Circle(0.2, pos=along(0), fill_color="red"))
+self.pause()
+self.animate(dot, lambda el, t: el.move_to(along(t)), duration=4, easing="linear")
+```
+````
+
+A motion that ends where it starts leaves two equal pages in the PDF, one per
+step. Something else that arrives on the same step tells them apart.
+
+The page images show the end of an animation and the preview of a video. Say in
+the final message that neither was seen playing, and ask the user to click
+through the HTML once.
+
+A move, a rotation, a scale or a fade costs next to nothing at build time, one
+made by a function included. A change of shape, colour, size or text draws one
+frame per 1/60 s of its duration: keep those short and few. A video keeps
+playing while its element moves, turns or scales, and shows its preview while
+one of the other changes plays on it.
 
 ## Videos
 
@@ -170,13 +196,14 @@ through like the rest of the slide.
   file whose extension does not name a video type raises when the HTML is
   written.
 
-The defaults suit a clip that plays on its own, with sound and controls. Before
-finishing a deck with videos, ask the user whether they suit each video or what
-to change. Two intents cover most videos: a clip that loops by itself like a GIF
-(`autoplay=True, loop=True, muted=True, controls=False`), and a video the
-presenter starts when they want (`autoplay=False, loop=False, controls=True`).
-When the videos are large, ask too whether they go inside the HTML file or
-beside it (`embed=False`). Along these lines:
+The defaults suit a clip that plays on its own, with sound and controls. When
+the request does not say how a video plays, ask before finishing the deck
+whether they suit it or what to change. Two intents cover most videos: a clip
+that loops by itself like a GIF (`autoplay=True, loop=True, muted=True,
+controls=False`), and a video the presenter starts when they want
+(`autoplay=False, loop=False, controls=True`). When the videos are large, ask
+too whether they go inside the HTML file or beside it (`embed=False`). Along
+these lines:
 
 > Each video starts with its slide, loops, plays with sound and shows the
 > player controls. Should any of them loop silently on its own like a GIF, or

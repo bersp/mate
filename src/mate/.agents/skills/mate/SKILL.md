@@ -35,7 +35,9 @@ The look (fonts, colors, background, cover) belongs to the template.
    second is for a defect the audience would notice: text over text, something
    cut, an unreadable label. A short last line alone is not worth a round.
 5. **Finish**: the PDF is already built. Tell the user what to check.
-   `.mate_cache` is a cache and stays.
+   `.mate_cache` is a cache and stays. Videos and animations play only in the
+   HTML file, and the PDF shows a still of each: a deck with any of them is
+   also built with `mate talk.md --html`.
 
 A later request (a new slide, a bigger text) is the same loop: one edit, one
 command, one look at the pages it touches.
@@ -153,6 +155,8 @@ blank line between a command and the paragraph after it.
 | `> add image : "f.png"` | `width`/`height` in cm or `"80%"` of the region, `region`, `crop=(x, y, w, h)` in fractions from the top left, `corner_radius`, `id` |
 | `> add text : "words"` | text with constructor options: `region`, `align`, `fontsize`, `weight`, `fill_color` |
 | `> add : Circle(0.5, pos=(6, 3))` | any element, at its own position |
+| `> add video : "clip.mp4"` | placed like an image; the options are in [reveals](references/reveals.md) |
+| `> animate : "id", shift=(3, 0)` | moves or changes the element with that `id`; see [reveals](references/reveals.md) |
 
 Anchors are `top-left` ... `center` ... `bottom-right`: a vertical half (`top`,
 `center`, `bottom`) and a horizontal one (`left`, `center`, `right`).
