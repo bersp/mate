@@ -133,10 +133,10 @@ Common options: `title`, `numbers`, `numbers_start`, `bg_color`, `fontsize`,
 
 The `theme` roles are `keyword`, `string`, `comment`, `number`, `function`,
 `builtin` and `decorator`. An entry replaces that role's properties and the
-roles left out keep the deck theme; a key that is none of the seven is ignored
-without a word. That merge is the fence option's. The `code.theme` config key,
-set from the front matter or a template, is the whole mapping: a value with
-fewer than seven roles leaves the missing ones unstyled.
+roles left out keep the deck theme; a key that is none of the seven raises.
+That merge is the fence option's. The `code.theme` config key, set from the
+front matter or a template, is the whole mapping: a value with fewer than seven
+roles leaves the missing ones unstyled, and an unknown key is ignored.
 
 Inside a fence everything is verbatim except two constructs: `[body][props]`
 spans (only when the second bracket reads as keyword properties; `a[i][j]`
