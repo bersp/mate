@@ -72,9 +72,11 @@ def _print_skill(name: str) -> None:
 def _parse_args() -> argparse.Namespace:
     """Read the command line."""
     parser = argparse.ArgumentParser(
-        prog="mate", description="Build a PDF from a Markdown deck."
+        prog="mate", description="Build a PDF presentation from a Markdown file."
     )
-    parser.add_argument("source", type=Path, nargs="?", help="the deck's Markdown file")
+    parser.add_argument(
+        "source", type=Path, nargs="?", help="the presentation's Markdown file"
+    )
     parser.add_argument(
         "--version",
         action=_PrintVersion,
@@ -84,23 +86,23 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--warn",
         action="store_true",
-        help="run every build-time check of the deck (see the 'warn.*' config keys)",
+        help="run every build-time check (see the 'warn.*' config keys)",
     )
     output_format = parser.add_mutually_exclusive_group()
     output_format.add_argument(
         "--png",
         action="store_true",
-        help="write one PNG per page, <deck>-<n>.png, instead of the PDF",
+        help="write one PNG per page, <source>-<n>.png, instead of the PDF",
     )
     output_format.add_argument(
         "--sheet",
         action="store_true",
-        help="write every page in one PNG, <deck>-sheet.png, instead of the PDF",
+        help="write every page in one PNG, <source>-sheet.png, instead of the PDF",
     )
     output_format.add_argument(
         "--html",
         action="store_true",
-        help="write one HTML file, <deck>.html, that shows the pages in a browser "
+        help="write one HTML file, <source>.html, that shows the pages in a browser "
         "and plays their videos, instead of the PDF",
     )
     parser.add_argument(
@@ -109,21 +111,21 @@ def _parse_args() -> argparse.Namespace:
         type=Path,
         metavar="DIR",
         help="the directory the build writes to, created when missing; the "
-        "deck's own by default",
+        "source's own by default",
     )
     parser.add_argument(
         "--figure",
         type=Path,
         metavar="FILE",
-        help="run a figure file as a script under the deck's front matter "
+        help="run a figure file as a script under the source's front matter "
         "(templates, palette, config), then exit",
     )
     parser.add_argument(
         "--info",
         action="store_true",
         help="print the templates, config keys, colors, commands, regions, fonts "
-        "and API names available, then exit; with a deck given, the listing is "
-        "the one that deck builds with",
+        "and API names available, then exit; with a source given, the listing is "
+        "the one it builds with",
     )
     parser.add_argument(
         "--skill",
@@ -131,13 +133,13 @@ def _parse_args() -> argparse.Namespace:
         const="SKILL",
         choices=[path.stem for path in _skill_files()],
         metavar="REFERENCE",
-        help="print the guide for an AI agent that writes decks and the folder it "
+        help="print the guide for an AI agent that writes slides and the folder it "
         "is in, then exit; with a name, print that reference of the guide: "
         + ", ".join(path.stem for path in _skill_files()[1:]),
     )
     args = parser.parse_args()
     if args.source is None and not (args.info or args.skill):
-        parser.error("the deck's Markdown file is required")
+        parser.error("the presentation's Markdown file is required")
     if args.out is not None and args.out.exists() and not args.out.is_dir():
         parser.error(f"--out: not a directory: {args.out}")
     return args
@@ -196,7 +198,7 @@ def _print_info(source_path: Path | None) -> None:
     scope = (
         f"resolved for {source_path}"
         if source_path is not None
-        else "no deck given: a deck with no front matter"
+        else "no source given: the defaults"
     )
     print(f"mate ({scope})")
 
@@ -301,7 +303,7 @@ def _declared_slide_total(doc: ParsedDocument) -> int:
             except ValueError as exc:
                 error = ValueError(
                     f"'> adjust slide count' takes a number, read before the "
-                    f"deck builds: {exc}"
+                    f"slides are built: {exc}"
                 )
                 error.deck_line = block.line
                 raise error from None

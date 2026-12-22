@@ -95,11 +95,11 @@ Rules that come from the machinery:
   for the hooks; construction runs `setup()`, then the front matter, then
   `build_layout()`, then `setup_layout()`.
 - Config and colors go in `setup()`. The front matter is applied after it:
-  deck values win over template values.
+  front matter values win over template values.
 - A template's own colors and config keys are namespaced with the template's
-  name (`my_template.accent`), which lets a deck re-tint them and keeps stacked
-  templates from colliding. The template name cannot collide with a core config
-  namespace.
+  name (`my_template.accent`), which lets a presentation re-tint them and keeps
+  stacked templates from colliding. The template name cannot collide with a core
+  config namespace.
 - A config key exists once `setup()` sets it: `config.set_multiple({"my_template.rule_width": 0.05})`
   defines the key with its default, the front matter overrides it, and
   `config.get("my_template.rule_width")` reads it. `config.get` takes the key
@@ -113,16 +113,17 @@ Rules that come from the machinery:
   (`on_directive` typically does).
 - The directive properties `on_directive` reads are declared in a class
   attribute, `directive_properties = {"section": "the running section"}`, one
-  line of description each. `mate --info` lists them, and a deck naming a
-  property no template declares raises before `on_directive` runs.
+  line of description each. `mate --info` lists them, and a presentation naming
+  a property no template declares raises before `on_directive` runs.
 - The methods a `> command` line calls are declared the same way, in
   `commands = {"dark_slide": "give this slide the dark backdrop"}`: the method
-  name and one line of description. A deck line naming an undeclared method
+  name and one line of description. A line naming an undeclared method
   raises. Hooks and helpers stay undeclared, and a `python mate` fence calls any
   method through `self`.
 - The `h3` to `h6` roles carry their own `.font`, `.fontsize` and `.color` and
-  do not follow `text.*` or `title.*`: a template that changes the deck's type
-  sets them too, or an in-body heading comes out in the base family.
+  do not follow `text.*` or `title.*`: a template that changes the
+  presentation's type sets them too, or an in-body heading comes out in the base
+  family.
 
 Hooks worth knowing, all optional:
 
@@ -221,7 +222,7 @@ The block types come from `mate.parser`: `Paragraph.inlines`, `BulletList.items`
 `ListItem.blocks`, `MathBlock`, `MethodCall`, plus `inlines_to_markdown` to turn
 inlines back into the Markdown a content method takes. `CodeBlock(language,
 options, source)` and the other fence types live in `mate.parser.ir`.
-`self.dispatch_block(block)` renders any block the way the deck itself would,
+`self.dispatch_block(block)` renders any block as it is drawn outside the fence,
 which is the fallback for everything the fence does not treat specially.
 
 A directive property the template acts on is declared on the class and read in
@@ -243,13 +244,14 @@ A directive property the template acts on is declared on the class and read in
 
 `new_slide(counted=False)` and `end_slide()` are the pair that builds a slide
 from a hook. `counted=False` keeps the slide off the slide counter, which
-`write()` checks against the deck's `#` headings at the end of the build; a hook
-slide left counted fails that check. `is_cover=True` marks the slide as a cover,
-which `background()` reads, and a cover is uncounted on its own. From the deck,
-`> adjust slide count : -1` moves the counter the way a slide duplicated by hand
-needs: the copy takes the number of the original and the total follows, with no
-reveal machinery involved. The `super()` call keeps the base behaviour, which
-handles `cover: True` and ignores every property no template reads.
+`write()` checks against the presentation's `#` headings at the end of the
+build; a hook slide left counted fails that check. `is_cover=True` marks the
+slide as a cover, which `background()` reads, and a cover is uncounted on its
+own. From the presentation, `> adjust slide count : -1` moves the counter the
+way a slide duplicated by hand needs: the copy takes the number of the original
+and the total follows, with no reveal machinery involved. The `super()` call
+keeps the base behaviour, which handles `cover: True` and ignores every property
+no template reads.
 
 What `on_directive` records on `self` holds until another directive changes it:
 a running section stays for every later slide. State that lasts one slide is
@@ -345,8 +347,8 @@ Give each text its `max_width` first, call it, then place the texts:
         return members
 ```
 
-A cover property arrives as a text, or as a list of texts when the deck wrote a
-list (`author: ["Ana Pérez", "Luis Gómez"]`): `add_cover` handles both.
+A cover property arrives as a text, or as a list of texts when the presentation
+wrote a list (`author: ["Ana Pérez", "Luis Gómez"]`): `add_cover` handles both.
 `self.cover_logos(logos, frame)` returns the `logos:` images set in a row inside
 a `Region`, ready to add. The titles of the slides go through the same fit on
 their own, against the `title` region (`title.fit`). The fit shrinks the title
@@ -367,7 +369,7 @@ Helpers a template's own content methods build on:
 | `self.rebuild_title()` | removes the slide's title and runs `add_title` again, for a first-line command that changes what the title is built from |
 | `self.list_level`, `self.bullet_for_level(level)` | the nesting level of the list being rendered (0 outside a list) and the `list.bullet.symbols` entry of a level |
 | `self.make_bullet(symbol, color)` | the bullet element, unplaced, and its width in cm |
-| `self.add_list_item(item, symbol=None, spacing=None)` | one parsed `ListItem` rendered as the deck renders it, with another symbol or gap |
+| `self.add_list_item(item, symbol=None, spacing=None)` | one parsed `ListItem` rendered as usual, with another symbol or gap |
 | `self.cap_height()` | the height in cm of a capital in the body font, which is the height of one line of body text |
 | `mono_metrics(font, fontsize, fontweight)` | the advance width and cap height in cm of one character of a monospace font; imported from `mate.elements.code` |
 
@@ -376,7 +378,7 @@ To restyle code blocks, subclass `Code`, replace `build()`, and override
 element the block draws, in a frame whose origin is the block's top-left corner,
 which makes copying it the way to start: take the whole method from
 `elements/code.py`, or from a built-in template that already subclasses `Code`,
-paste it into the deck's template and edit the copy. A line of code is a
+paste it into the presentation's template and edit the copy. A line of code is a
 `Text(None, ...)` that takes the styled runs of the line as its children:
 `text_line.take_children(leaves)`.
 

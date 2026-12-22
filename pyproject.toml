@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "yerba"
 version = "0.4.6"
-description = "Python-driven presentation tool: Markdown decks laid out in Python, rendered to PDF"
+description = "A Python application for creating presentations from plain text"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

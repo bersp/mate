@@ -61,7 +61,7 @@ $$
 ```
 
 A display equation is centered. The `math.align` config key moves every equation
-in the deck; a `[[align="left"]]` inside one moves that one:
+in the presentation; a `[[align="left"]]` inside one moves that one:
 
 ```markdown
 $$
@@ -133,7 +133,7 @@ Common options: `title`, `numbers`, `numbers_start`, `bg_color`, `fontsize`,
 
 The `theme` roles are `keyword`, `string`, `comment`, `number`, `function`,
 `builtin` and `decorator`. An entry replaces that role's properties and the
-roles left out keep the deck theme; a key that is none of the seven raises.
+roles left out stay as they are; a key that is none of the seven raises.
 That merge is the fence option's. The `code.theme` config key, set from the
 front matter or a template, is the whole mapping: a value with fewer than seven
 roles leaves the missing ones unstyled, and an unknown key is ignored.
@@ -198,7 +198,7 @@ keywords like a code fence's:
 | `rules` | `"horizontal"` (above the table, under the header, below the table), `"rows"` (those and one between every two rows), `"grid"` (a frame and every cell boundary) or `"none"` |
 | `rule_color`, `outer_rule_width`, `inner_rule_width` | the color of the rules, and the cm width of the ones around the table and of the ones inside it |
 | `header`, `header_font`, `header_fontweight`, `header_color`, `header_bg_color` | whether the first row is a header, and its font family, weight, text color and fill |
-| `header_case` | `"upper"` or `"lower"` sets the header's words in that case, whatever the deck wrote |
+| `header_case` | `"upper"` or `"lower"` sets the header's words in that case, whatever the presentation wrote |
 | `bg_color`, `stripe_color` | a fill behind the whole table, and one behind every second body row |
 | `corner_radius` | rounds the fills and the frame of a grid |
 | `padding_x`, `padding_y` | the cm between a cell's text and the cell's edges |
@@ -206,7 +206,8 @@ keywords like a code fence's:
 | `region`, `align`, `id`, `z_order` | as on any block |
 
 Every option from `column_align` down to `color` has a `table.<option>` config
-key that sets it for the deck. An unknown option raises with the full list.
+key that sets it for the presentation. An unknown option raises with the full
+list.
 
 A line holding only `||` between two rows opens a reveal step: the rows below
 it arrive one step later, each with its fill and the rule above it. A `||`

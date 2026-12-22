@@ -1,43 +1,44 @@
 ---
 name: mate
-description: Create, theme and edit slide decks (presentations, talks, lectures) with mate, a tool that builds a Markdown file into a PDF, PNG or HTML deck. Use when the user asks for a presentation or slides, or when working on a deck built with the `mate` command (PyPI package `yerba`).
+description: Create, theme and edit presentations (slides, decks, talks, lectures) with mate, a tool that builds a Markdown file into a PDF, PNG or HTML presentation. Use when the user asks for a presentation or slides, or when working on a presentation built with the `mate` command (PyPI package `yerba`).
 ---
 
-# Writing decks with mate
+# Writing presentations with mate
 
-A deck is one Markdown file. `mate talk.md` writes `talk.pdf` next to it in
-about a second. `#` opens a slide, content is plain Markdown, and three extras
-cover the rest: `> command` lines, `[span][props]` markup and fenced blocks.
-The look (fonts, colors, background, cover) belongs to the template.
+A presentation is one Markdown file. `mate talk.md` writes `talk.pdf` next to it
+in about a second. `#` opens a slide, content is plain Markdown, and three
+extras cover the rest: `> command` lines, `[span][props]` markup and fenced
+blocks. The look (fonts, colors, background, cover) belongs to the template.
 
 ## How to work
 
 1. **Material.** Use the notes, data and images the user gives, and look at the
    images first. With a topic and no notes, write the content yourself and say
-   which facts came from you. Ask only for what blocks the deck.
-2. **Write the whole deck in one go**, with a palette from its subject in the
-   front matter ("The look"). This guide has what a deck on `flow` needs: no
-   need to list or test anything first.
-3. **Build and look in one step.** From the deck's folder (image paths resolve
-   from there), one command runs the checks, puts every page in one image and
-   builds the PDF:
+   which facts came from you. Ask only for what blocks the work.
+2. **Write the whole presentation in one go**, with a palette from its subject
+   in the front matter ("The look"). This guide has what a presentation on
+   `flow` needs: no need to list or test anything first.
+3. **Build and look in one step.** From the presentation's folder (image paths
+   resolve from there), one command runs the checks, puts every page in one
+   image and builds the PDF:
 
    ```bash
    mate talk.md --warn --sheet --out .mate_cache && mate talk.md
    ```
 
    Send the reading of `.mate_cache/talk-sheet.png` together with the command. A
-   mistake in the deck stops the build with its line and the fix. Check each
-   overlap warning on the image: a label wider than its box is reported in the
-   same words as two shapes that overlap on purpose. For a page at full size, `mate talk.md --png --out .mate_cache` writes `talk-1.png`,
+   mistake in the presentation stops the build with its line and the fix. Check
+   each overlap warning on the image: a label wider than its box is reported in
+   the same words as two shapes that overlap on purpose. For a page at full
+   size, `mate talk.md --png --out .mate_cache` writes `talk-1.png`,
    `talk-2.png`... (`talk-01.png` from ten pages on).
 4. **Fix everything in one edit** and repeat the command. One round is normal. A
    second is for a defect the audience would notice: text over text, something
    cut, an unreadable label. A short last line alone is not worth a round.
 5. **Finish**: the PDF is already built. Tell the user what to check.
    `.mate_cache` is a cache and stays. Videos and animations play only in the
-   HTML file, and the PDF shows a still of each: a deck with any of them is
-   also built with `mate talk.md --html`.
+   HTML file, and the PDF shows a still of each: a presentation with any of them
+   is also built with `mate talk.md --html`.
 
 A later request (a new slide, a bigger text) is the same loop: one edit, one
 command, one look at the pages it touches.
@@ -53,13 +54,13 @@ covers. `mate --skill look` prints the first one, and the rest work the same way
 
 | file | for |
 |---|---|
-| [look](references/look.md) | a template for the deck: its own background, cover, fonts |
+| [look](references/look.md) | a template for the presentation: its own background, cover, fonts |
 | [drawings](references/drawings.md) | drawings beyond the recipes below, floating elements, figure files |
 | [blocks](references/blocks.md) | every option of tables and code, rarer spans and math |
 | [reveals](references/reveals.md) | a reveal beyond `> pause` and `\|\|`, animations, videos |
 | [templates](references/templates.md) | new commands, fences or directives, restyled code or tables |
 
-## A deck
+## A presentation
 
 ````markdown
 ---
@@ -139,7 +140,7 @@ Production feeds the range; dissipation drains it. [[align="center", color="dark
   ```` ```python : title="solver.py", numbers=True ````.
 - `flow` is the template to use unless the user names another. `mate --info`
   describes the others in a line each, and `mate --info talk.md` lists the
-  colors, regions and directives of the one the deck names.
+  colors, regions and directives of the one the presentation names.
 
 ## Commands
 
@@ -219,8 +220,8 @@ same for the rows below it.
   slide.
 - **`> pause`** goes between the parts of an argument, not between every bullet.
 - **Show, when there is something to show**: a table, three numbers, a figure, a
-  process. A deck of only bullets is missing one; a drawing on every slide is
-  too much. The recipes below cover most cases.
+  process. A presentation of only bullets is missing one; a drawing on every
+  slide is too much. The recipes below cover most cases.
 - **A number and its unit** stay together with a non-breaking space (U+00A0)
   between them, which matters in a narrow column.
 - Body text stays plain; color and bold mark the one word that matters.
@@ -286,11 +287,11 @@ link((0, 2.1), (0, 0.55), "electricity", "right")
 ```
 ````
 
-`box` and `link` stay defined for the rest of the deck. A label on an arrow needs
-2 cm between the boxes. An arrow stops 0.15 cm short of its two points; with
-`gap=0` it reaches them, to continue a `Line` around a corner. Shapes take `fill_color`, `fill_opacity`,
-`stroke_color`, `stroke_width` (cm) and `corner_radius`; `color=` is for spans
-only.
+`box` and `link` stay defined for the rest of the presentation. A label on an
+arrow needs 2 cm between the boxes. An arrow stops 0.15 cm short of its two
+points; with `gap=0` it reaches them, to continue a `Line` around a corner.
+Shapes take `fill_color`, `fill_opacity`, `stroke_color`, `stroke_width` (cm)
+and `corner_radius`; `color=` is for spans only.
 
 ## The look
 
@@ -309,7 +310,7 @@ colors:
 ```
 
 When the user asks for more (a background, a cover, "adapt the template to the
-talk"), write a template next to the deck: read
+talk"), write a template next to the presentation: read
 [references/look.md](references/look.md), which has the file to start from.
 
 ## Errors that build without a message

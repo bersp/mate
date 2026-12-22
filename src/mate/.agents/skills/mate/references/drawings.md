@@ -1,7 +1,7 @@
-# Drawings, floating elements and Python in a deck
+# Drawings, floating elements and Python in a presentation
 
 Contents: elements, style, placing, measuring, ids and draw order, grouping,
-Python in a deck, figure files, composing, regions, floating.
+Python in a presentation, figure files, composing, regions, floating.
 
 Python owns every coordinate here: a shape is an object placed by hand, in
 centimetres from the slide centre. One element goes in a `> add` command, a
@@ -173,14 +173,15 @@ A region is reachable from a fence when a drawing is placed against the layout:
 each a `Vec` at the midpoint of that edge (`region.top.y` is the top edge's
 height, `region.left.x` the left edge).
 
-## Running Python in a deck
+## Running Python in a presentation
 
 A longer construction goes in a `python mate` fence, which runs with the `mate`
 API in scope and the presentation as `self`. The namespace persists across
-fences in the deck. A name a fence defines is visible, from the line after the
-fence on, to the arguments of a `>` command, the options of a fence and the
-properties of a span (`> vspace : gap`, `[word][color=accent]`).
-`> adjust slide count` is read before the deck builds and takes a number.
+fences in the presentation. A name a fence defines is visible, from the line
+after the fence on, to the arguments of a `>` command, the options of a fence
+and the properties of a span (`> vspace : gap`, `[word][color=accent]`).
+`> adjust slide count` is read before the presentation builds and takes a
+number.
 
 ````markdown
 ```python mate
@@ -196,7 +197,7 @@ content above it. The fence is also where an element gets a method call after
 construction: a `> add` line returns no handle on what it built.
 
 The fence runs at its position in the slide, which makes it the way to change a
-setting partway through a deck:
+setting partway through a presentation:
 
 ````markdown
 ```python mate
@@ -208,17 +209,17 @@ self.layout.get("content").set_anchor("center")
 The two lines above differ in reach:
 
 - A `config` value is read by each element as it is built: the change applies to
-  the content after the fence and holds for the rest of the deck (the config is
-  process-global). Write the old value back when the change is meant for one
-  slide.
+  the content after the fence and holds for the rest of the presentation (the
+  config is process-global). Write the old value back when the change is meant
+  for one slide.
 - A region's anchor, size or gap is read when the slide is arranged, at the end
   of the slide: the change applies to the whole slide, content above the fence
-  included. A paragraph takes its wrap width from the region when it is added:
-  a width set in the fence reaches the paragraphs after it. The gap between a
+  included. A paragraph takes its wrap width from the region when it is added: a
+  width set in the fence reaches the paragraphs after it. The gap between a
   paragraph's wrapped lines is the `text.line_gap` config value, apart from the
-  region's gap. The anchor resets when the next
-  slide opens (`set_anchor_default` makes it the deck's default instead); size
-  and gap hold for the rest of the deck. Write the old value back when the
+  region's gap. The anchor resets when the next slide opens
+  (`set_anchor_default` makes it the presentation's default instead); size and
+  gap hold for the rest of the presentation. Write the old value back when the
   change is meant for one slide.
 
 ## Figure files
@@ -240,12 +241,13 @@ if __name__ == "__main__":
 ```
 
 `> add mate figure : "scene.py"` embeds it. It arrives as elements, not a
-picture: palette names resolve against the deck and ids inside the file answer to
-`> modify`. `mate deck.md --figure scene.py` runs the file as a script under
-the deck's front matter, and its `write` compiles a standalone preview against
-the deck's palette. A bare `python scene.py` runs it against the base palette,
-where a colour a template or the front matter adds (`flow.ink`, a `colors:`
-entry) does not resolve: a figure using one is previewed with `--figure`.
+picture: palette names resolve against the presentation and ids inside the file
+answer to `> modify`. `mate talk.md --figure scene.py` runs the file as a script
+under the presentation's front matter, and its `write` compiles a standalone
+preview against the presentation's palette. A bare `python scene.py` runs it
+against the base palette, where a colour a template or the front matter adds
+(`flow.ink`, a `colors:` entry) does not resolve: a figure using one is
+previewed with `--figure`.
 
 The file runs with its own directory on `sys.path`, and a drawing shared by
 several slides lives in a builder module that each figure file imports:
@@ -302,12 +304,13 @@ control of an ordinary block.
 
 The default layout carries `title`, `footer`, `left_margin`, `right_margin`,
 `content` (active by default), `full` and `full_with_margins`. A template adds
-and resizes regions, and the REGIONS block of `mate --info deck.md` prints the
-centre, size, anchor and gap of every one the deck has.
+and resizes regions, and the REGIONS block of `mate --info talk.md` prints the
+centre, size, anchor and gap of every one the presentation has.
 
 Under `flow`, `content` spans x [-6.9, 7.15] and y [-3.75, 2.8], anchored
 `top-left` with a 0.29 cm gap. `> draw layout` outlines and names every region
-on the slide while a grid is being tuned; it comes out before the deck is done.
+on the slide while a grid is being tuned; it comes out before the presentation
+is done.
 
 A region stacks its content from its anchor, top to bottom, with `arrange_gap`
 between elements. The nine anchors are `top-left`, `top-center`, `top-right`,

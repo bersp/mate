@@ -279,9 +279,9 @@ class Colors:
             return name
         defined = ", ".join(sorted(self._palette))
         hint = (
-            f" A name like {name!r} comes from a template, defined once the deck "
-            "loads it: a figure file using one runs under "
-            "'mate deck.md --figure file.py'."
+            f" A name like {name!r} comes from a template, defined once the "
+            "presentation loads it: a figure file using one runs under "
+            "'mate slides.md --figure file.py'."
             if "." in name
             else ""
         )

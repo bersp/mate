@@ -72,7 +72,7 @@ In running text `---` prints an em dash, `--` an en dash, and straight quotes tu
 
 ## Front matter
 
-An optional YAML block opens the file and configures the deck:
+An optional YAML block opens the file and configures the presentation:
 
 ```markdown
 ---
@@ -87,11 +87,11 @@ font_paths: [../my_fonts]
 ---
 ```
 
-- `templates` lists the templates the deck uses. Each entry is the name of a built-in template or of a `.py` file next to the deck (see [Templates](#templates)). `mate --info` prints the built-in ones with a description of each. A deck that names none is a plain page in a serif font.
+- `templates` lists the templates the presentation uses. Each entry is the name of a built-in template or of a `.py` file next to the presentation (see [Templates](#templates)). `mate --info` prints the built-in ones with a description of each. A presentation that names none is a plain page in a serif font.
 - `config` overrides configuration keys (see [Configuration](#configuration)).
 - `colors` redefines or adds palette colors by name; values are quoted hex strings (see [Colors](#colors)).
 - `fonts` loads font families that come with `mate`, listed under FONTS in `mate --info`. A template loads the ones it uses by itself.
-- `font_paths` adds directories with your own fonts, relative to the deck (`~` expands). A family needs one static file per weight: a variable font renders at its default weight whatever weight is asked.
+- `font_paths` adds directories with your own fonts, relative to the presentation (`~` expands). A family needs one static file per weight: a variable font renders at its default weight whatever weight is asked.
 
 Front matter values win over template values.
 
@@ -276,7 +276,7 @@ def f(x):
 ```
 ````
 
-The highlighting itself is a theme: a mapping from each syntax role (`keyword`, `string`, `comment`, `number`, `function`, `builtin`, `decorator`) to the properties of its tokens, span properties again. The `code.theme` configuration key holds the deck-wide theme, and the `theme` option updates it for one fence, role by role: an entry replaces that role's properties, and roles left out keep the deck theme.
+The highlighting itself is a theme: a mapping from each syntax role (`keyword`, `string`, `comment`, `number`, `function`, `builtin`, `decorator`) to the properties of its tokens, span properties again. The `code.theme` configuration key holds the theme of the whole presentation, and the `theme` option updates it for one fence, role by role: an entry replaces that role's properties, and roles left out stay as they are.
 
 ````markdown
 ```python : theme={"keyword": {"color": "red"}}
@@ -337,7 +337,7 @@ Options go on a `markdown table` fence around the same lines:
 | `font`, `fontweight`, `fontsize`, `color` | `fontsize=10` | type of the cells |
 | `region`, `align`, `id`, `z_order` | `align="center"` | as on any block |
 
-The options from `column_align` to `color` also exist as `table.*` configuration keys, which set them for the whole deck.
+The options from `column_align` to `color` also exist as `table.*` configuration keys, which set them for the whole presentation.
 
 A line holding only `||` between two rows opens a reveal step: the rows below it appear on the next page. A `||` inside a cell reveals the rest of that cell one step after its row:
 
@@ -359,9 +359,9 @@ A blockquote line calls a method of the presentation. The syntax is `> name : ar
 > pause
 ```
 
-Each line is one call, and one blockquote can carry several. `mate --info slides.md` lists the commands the deck can use with a description of each, including the ones its templates add. Any other name stops the build with that list in the message. The `mate` API is in scope in the arguments; a call can take a whole element (see [Python and shapes](#python-and-shapes)).
+Each line is one call, and one blockquote can carry several. `mate --info slides.md` lists the commands the presentation can use with a description of each, including the ones its templates add. Any other name stops the build with that list in the message. The `mate` API is in scope in the arguments; a call can take a whole element (see [Python and shapes](#python-and-shapes)).
 
-The commands every deck has:
+The commands every presentation has:
 
 | command | what it does |
 |---|---|
@@ -494,13 +494,13 @@ if __name__ == "__main__":
     fig.write("scene.pdf")
 ```
 
-Run directly (`python scene.py`), the file compiles a PDF sized to the drawing. The suffix of the path picks the format (`.pdf`, `.png` or `.svg`) and `ppi=` sets the resolution of a raster one. `mate slides.md --figure scene.py` runs it the same way with the deck's front matter applied first, so a color the deck defines resolves in the preview. `> add mate figure` embeds the same file in a deck:
+Run directly (`python scene.py`), the file compiles a PDF sized to the drawing. The suffix of the path picks the format (`.pdf`, `.png` or `.svg`) and `ppi=` sets the resolution of a raster one. `mate slides.md --figure scene.py` runs it the same way with the presentation's front matter applied first, so a color the presentation defines resolves in the preview. `> add mate figure` embeds the same file in a presentation:
 
 ```markdown
 > add mate figure : "scene.py"
 ```
 
-The guard keeps `write` out of the embedding: mate runs the file, takes its `Figure`, and places the drawing in the current region as a single unit. The figure embeds as elements, not as a rendered image: palette names resolve against the deck's palette, and ids tagged inside the file work with `> modify` like any other id. Helper modules next to the file import normally.
+The guard keeps `write` out of the embedding: mate runs the file, takes its `Figure`, and places the drawing in the current region as a single unit. The figure embeds as elements, not as a rendered image: palette names resolve against the presentation's palette, and ids tagged inside the file work with `> modify` like any other id. Helper modules next to the file import normally.
 
 The options of `add mate figure`:
 
@@ -823,7 +823,7 @@ A template can also put a running label on the slides that follow, switch the th
 
 ## Configuration
 
-Configuration keys are dotted paths, set from the deck's front matter or from a template (`config.set("title.fontsize", 15)`). From the front matter:
+Configuration keys are dotted paths, set from the presentation's front matter or from a template (`config.set("title.fontsize", 15)`). From the front matter:
 
 ```markdown
 ---
@@ -836,7 +836,7 @@ config:
 ---
 ```
 
-`mate --info slides.md` prints every key with the value it has in that deck, templates included. The keys and their defaults:
+`mate --info slides.md` prints every key with the value it has in that presentation, templates included. The keys and their defaults:
 
 | key | default |
 |---|---|
@@ -925,7 +925,7 @@ Gradient.conic("red", "blue", "red", center=(0.5, 0.5), angle=90)
 
 ## Templates
 
-A template defines the look of the deck: fonts, colors, backgrounds, layout and slide logic. The front matter lists the templates to use; entries can stack, and earlier entries win where two define the same thing.
+A template defines the look of the presentation: fonts, colors, backgrounds, layout and slide logic. The front matter lists the templates to use; entries can stack, and earlier entries win where two define the same thing.
 
 A template is a file defining a `PresentationTemplate` class:
 
@@ -957,12 +957,12 @@ class PresentationTemplate(PresentationTemplateBase):
         )
 ```
 
-Saved as `my_template.py` next to the deck, it is used with `templates: [my_template]`.
+Saved as `my_template.py` next to the presentation, it is used with `templates: [my_template]`.
 
 - `setup` declares the colors and the configuration. The front matter is applied after it, and its values win.
-- A template's colors are palette entries, namespaced with the template's name (see [Colors](#colors)). Configuration keys accept both hex values and palette names, but a name lets the deck re-tint it from the front matter.
-- A key that `setup` sets for the first time, like `my_template.bar_width`, becomes a configuration key the deck can change.
-- `fonts` lists the families the template uses among the ones that come with `mate`. Any other goes in the deck's `font_paths`.
+- A template's colors are palette entries, namespaced with the template's name (see [Colors](#colors)). Configuration keys accept both hex values and palette names, but a name lets the presentation re-tint it from the front matter.
+- A key that `setup` sets for the first time, like `my_template.bar_width`, becomes a configuration key the presentation can change.
+- `fonts` lists the families the template uses among the ones that come with `mate`. Any other goes in the presentation's `font_paths`.
 
 The methods one usually overrides:
 
@@ -986,7 +986,7 @@ The built-in templates, in `mate/templates/`, are also worked examples. `simple`
 
 ### Commands and directives
 
-A template adds commands to the deck by writing them as methods and declaring them in `commands`, and it declares the directive properties it reads in `directive_properties`. Each entry carries the description that `mate --info` prints:
+A template adds commands to the presentation by writing them as methods and declaring them in `commands`, and it declares the directive properties it reads in `directive_properties`. Each entry carries the description that `mate --info` prints:
 
 ```python
 from mate import Group, PresentationTemplateBase, Rectangle, Text
@@ -1020,7 +1020,7 @@ class PresentationTemplate(PresentationTemplateBase):
         super().on_directive(directive)
 ```
 
-The deck then uses them:
+The presentation then uses them:
 
 ```markdown
 #>
@@ -1033,7 +1033,7 @@ The deck then uses them:
 
 `current_slide.add` draws the element, and the region's `add` stacks it. A slide that a template builds passes `counted=False`, which leaves it out of the page numbers.
 
-A method called `add_<name>(self, blocks, args)` adds a fence, written ` ```markdown <name> : args ` in the deck. `blocks` is the parsed content, and `self.dispatch_block(block)` draws one of its blocks as the deck would.
+A method called `add_<name>(self, blocks, args)` adds a fence, written ` ```markdown <name> : args ` in the presentation. `blocks` is the parsed content, and `self.dispatch_block(block)` draws one of its blocks as it is drawn outside the fence.
 
 ### State of a slide
 
@@ -1095,7 +1095,7 @@ class PresentationTemplate(PresentationTemplateBase):
         return members
 ```
 
-A property of the cover arrives as a text, or as a list of texts when the deck wrote a list.
+A property of the cover arrives as a text, or as a list of texts when the presentation wrote a list.
 
 ### Other helpers
 
@@ -1156,7 +1156,7 @@ class PresentationTemplate(PresentationTemplateBase):
 
 `build` reads what the constructor leaves on the instance: `lines` (the styled leaf runs of each source line), `line_segments` (the reveal segment each line starts in), `max_columns`, the `char_width` / `cap_height` / `line_step` metrics, and every resolved option (`title`, `width`, `font`, `padding`, ...). It positions everything in a local frame whose origin is the block's top-left corner, and the geometry is its own to decide. A line number must join `reveal_segments[self.line_segments[index]]` to appear with its line.
 
-Passing the subclass to `resolve_code_options` makes its own parameters available as fence options: `accent_color="red"` above works from a deck.
+Passing the subclass to `resolve_code_options` makes its own parameters available as fence options: `accent_color="red"` above works in a presentation.
 
 ### Restyling tables
 
@@ -1203,13 +1203,13 @@ The origin is the table's top-left corner, as in a code block. `column_edges` an
 > add : Circle(0.9, pos=(0, -2), fill_color=Gradient.radial("yellow", "orange"))
 ```
 
-The element lands where its own `pos` and `anchor` put it, with no region stacking it (see [Floating elements](#floating-elements)). Coordinates are in centimetres, with the origin at the slide centre and the y axis pointing up. To stack it in a region instead, name one:
+The element lands where its own `pos` and `anchor` put it, with no region stacking it (see [Floating elements](#floating-elements)). Coordinates are in centimeters, with the origin at the slide center and the y axis pointing up. To stack it in a region instead, name one:
 
 ```markdown
 > add : Rectangle(6, 0.05, fill_color="gray"), region="content"
 ```
 
-A longer construction belongs in a `python mate` fence, which runs inside the deck with the `mate` API in scope and the presentation available as `self`. The namespace persists across blocks, so imports and definitions carry over:
+A longer construction belongs in a `python mate` fence, which runs while the slides are built, with the `mate` API in scope and the presentation available as `self`. The namespace persists across blocks, so imports and definitions carry over:
 
 ````markdown
 ```python mate
@@ -1289,17 +1289,17 @@ self.add_element(Rectangle(1.2, 1.2, pos=(3, 0), fill_color="red").rotate(45))
 
 ## Command line
 
-`mate --info slides.md` prints everything the deck can use: the templates, every configuration key with its current value, the palette, the commands, the directive properties, the regions with their sizes, the fonts that resolve and the API names. The front matter is applied first, so the listing is the one that deck builds with; `mate --info` alone prints the defaults.
+`mate --info slides.md` prints everything the presentation can use: the templates, every configuration key with its current value, the palette, the commands, the directive properties, the regions with their sizes, the fonts that resolve and the API names. The front matter is applied first, so the listing is the one that presentation builds with; `mate --info` alone prints the defaults.
 
 `mate --version` prints the installed version.
 
-`mate slides.md` builds `slides.pdf`. `mate slides.md --png` writes the pages as PNG images instead (`slides-1.png`, `slides-2.png`, ...). `mate slides.md --sheet` puts every page in a single image, `slides-sheet.png`, and `mate slides.md --html` writes `slides.html` (see [HTML output](#html-output)). They all land next to the deck; `--out DIR` (or `-o DIR`) writes them in another directory.
+`mate slides.md` builds `slides.pdf`. `mate slides.md --png` writes the pages as PNG images instead (`slides-1.png`, `slides-2.png`, ...). `mate slides.md --sheet` puts every page in a single image, `slides-sheet.png`, and `mate slides.md --html` writes `slides.html` (see [HTML output](#html-output)). They all land next to the presentation; `--out DIR` (or `-o DIR`) writes them in another directory.
 
 `mate slides.md --warn` builds with three checks turned on. They only print warnings. `warn.overflow` reports a region holding more than fits in it. `warn.collisions` reports two drawn things that cross: a label over a line, two labels on top of each other. Lines, arcs and open arrow heads are compared by their strokes, circles and ellipses by their outline, a text against a shape by its glyphs, and everything else by its bounding box. A box inside another one (a label inside a shape, the slide background) is not a collision, and neither are two shapes that cross when none of them has an `id`. `warn.widows` reports a paragraph whose last line has `warn.widow_min_words` words or fewer (2 by default); a paragraph with a hard line break is skipped, and so is one narrower than half the slide, a grid column say, where rewording does not steer the wrap. Each check is also a configuration key; the front matter keeps one on for every build.
 
-`mate slides.md --figure scene.py` runs a figure file with the deck's front matter applied first, so a palette name the deck defines resolves in the preview. A plain `python scene.py` only knows the base palette. See [Figures](#figures).
+`mate slides.md --figure scene.py` runs a figure file with the presentation's front matter applied first, so a palette name the presentation defines resolves in the preview. A plain `python scene.py` only knows the base palette. See [Figures](#figures).
 
-`mate --skill` prints the guide written for an AI agent that makes decks, and the folder it is installed in. The guide is split into a main file, [`SKILL.md`](../.agents/skills/mate/SKILL.md), and a few references, one per subject: `mate --skill look` prints the one about the look of a deck, and `mate --help` lists the others.
+`mate --skill` prints the guide written for an AI agent that makes presentations, and the folder it is installed in. The guide is split into a main file, [`SKILL.md`](../.agents/skills/mate/SKILL.md), and a few references, one per subject: `mate --skill look` prints the one about the look of a presentation, and `mate --help` lists the others.
 
 ## HTML output
 
@@ -1323,14 +1323,14 @@ A video keeps playing across the reveal steps of its slide. Browsers do not star
 ```python
 from mate import Presentation
 
-pres = Presentation("deck")
+pres = Presentation("slides")
 pres.new_slide("Built from Python")
 pres.add_title()
 pres.add_text("A paragraph added with *add_text*.")
 pres.add_vspace(0.4)
 pres.add_bullet_item("a bullet item")
 pres.end_slide()
-pres.write()  # deck.pdf
+pres.write()  # slides.pdf
 ```
 
 `write` also takes an output path, with the same formats as a figure plus `.html`. A `.png` or `.svg` path needs `{n}` in the name for the page number, `pres.write("talk-{n}.png", ppi=200)`, and `pres.write("talk.png", sheet=True)` puts every page in one image.

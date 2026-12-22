@@ -1,8 +1,8 @@
-# Giving a deck its own look
+# Giving a presentation its own look
 
 Colors, fonts and sizes are front matter. A background, a cover or drawings need
-a template of the deck's own: `custom_template.py` next to the Markdown file,
-stacked on `flow` with `templates: [custom_template, flow]`.
+a template of the presentation's own: `custom_template.py` next to the Markdown
+file, stacked on `flow` with `templates: [custom_template, flow]`.
 
 ## Fonts
 
@@ -42,7 +42,7 @@ Other families come from `font_paths: [./fonts]`, a folder of static `.ttf` or
 `black` is the body text: on a dark page give `black` a light color and reverse
 the grays.
 
-## A template for this deck
+## A template for this presentation
 
 Start from this file, which builds as it is. Change the palette, and draw in
 `_page` something that belongs to the subject.
@@ -133,8 +133,8 @@ This is all `flow` does, with no need to open its source:
           return members
   ```
 
-- The front matter wins over the template: move the `colors:` of the deck into
-  `setup()`.
+- The front matter wins over the template: move the `colors:` of the
+  presentation into `setup()`.
 
 ## Drawing with few lines
 

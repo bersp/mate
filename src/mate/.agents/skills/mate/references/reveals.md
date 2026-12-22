@@ -59,7 +59,7 @@ written after the fence lands in the last variant's step.
 
 ## Animations
 
-**Write a deck with no animations unless the user asks for them.**
+**Write a presentation with no animations unless the user asks for them.**
 
 `> animate` is a `> modify` whose change plays in the HTML output. Every other
 output draws the end state, exactly as `> modify` leaves it.
@@ -83,10 +83,10 @@ output draws the end state, exactly as `> modify` leaves it.
   when its page shows; `delay` staggers them and `> pause` puts the next one
   on its own click. The defaults are `animation.duration` and
   `animation.easing`.
-- It plays when the viewer steps forward onto the page. Stepping back or
-  jumping to the page shows the end state. An animation on a slide's first
-  step plays when the slide opens, and the one on the deck's first page when
-  the deck opens on it.
+- It plays when the viewer steps forward onto the page. Stepping back or jumping
+  to the page shows the end state. An animation on a slide's first step plays
+  when the slide opens, and the one on the presentation's first page when the
+  presentation opens on it.
 - In a `python mate` fence the first argument is the id or the element, and a
   function `(element, t)` replaces the properties for a motion they cannot
   describe. It receives the element as it was before the animation and `t`
@@ -148,13 +148,13 @@ is the same element in a `python mate` fence. A video takes no `crop` and no
 The video plays in the HTML output. Everywhere else, the PDF and the PNG pages
 included, it is a still image, its preview: the file `preview="frame.png"`
 names, or the video's first frame when none is given. The first frame needs
-`ffmpeg` installed, and without it the build raises; `preview=` builds the deck
-without ffmpeg. In the HTML the preview shows in the video's place until it
-plays. The pages rendered with `--png` show it at its size and place, and are
-reviewed like any other.
+`ffmpeg` installed, and without it the build raises; `preview=` builds the
+presentation without ffmpeg. In the HTML the preview shows in the video's place
+until it plays. The pages rendered with `--png` show it at its size and place,
+and are reviewed like any other.
 
 Five playback options, each a keyword on the line and a config key that sets
-it for the deck:
+it for the presentation:
 
 | argument | config key | default | what it does |
 |---|---|---|---|
@@ -164,15 +164,15 @@ it for the deck:
 | `controls` | `video.controls` | `True` | shows the player controls |
 | `embed` | `video.embed` | `True` | stores the video inside the HTML file |
 
-`video.align` is the default `align`, `"center"`. A deck-wide value goes in the
-front matter like any other key:
+`video.align` is the default `align`, `"center"`. A value for the whole
+presentation goes in the front matter like any other key:
 
 ```yaml
 config:
   video.muted: true
 ```
 
-`mate deck.md --html` writes `deck.html`, one file holding every page and the
+`mate talk.md --html` writes `talk.html`, one file holding every page and the
 videos themselves, which opens in a browser. `embed=False` keeps a video out of
 the file and refers to it by its path relative to the HTML file: the two travel
 together. It is the setting for a large video. `--html` and `--png` do not
@@ -197,10 +197,10 @@ through like the rest of the slide.
   written.
 
 The defaults suit a clip that plays on its own, with sound and controls. When
-the request does not say how a video plays, ask before finishing the deck
-whether they suit it or what to change. Two intents cover most videos: a clip
-that loops by itself like a GIF (`autoplay=True, loop=True, muted=True,
-controls=False`), and a video the presenter starts when they want
+the request does not say how a video plays, ask before finishing the
+presentation whether they suit it or what to change. Two intents cover most
+videos: a clip that loops by itself like a GIF (`autoplay=True, loop=True,
+muted=True, controls=False`), and a video the presenter starts when they want
 (`autoplay=False, loop=False, controls=True`). When the videos are large, ask
 too whether they go inside the HTML file or beside it (`embed=False`). Along
 these lines:

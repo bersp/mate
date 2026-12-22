@@ -43,8 +43,8 @@ def load_template(name: str) -> type:
             if exc.name != module_name:
                 raise
             raise ValueError(
-                f"{name!r} is not a template: no {name}.py next to the deck and "
-                f"no built-in of that name. Built-in templates: "
+                f"{name!r} is not a template: no {name}.py next to the "
+                f"presentation and no built-in of that name. Built-in templates: "
                 f"{', '.join(built_in_templates())}."
             ) from None
     return module.PresentationTemplate

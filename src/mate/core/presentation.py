@@ -301,8 +301,8 @@ class Presentation(PresentationTemplateBase):
             )
         if self.total_slides is not None and self.slide_counter != self.total_slides:
             raise RuntimeError(
-                f"the deck declares {self.total_slides} slide(s) (its '#' headings, "
-                f"adjusted by its '> adjust slide count' lines) but the counter "
+                f"the presentation declares {self.total_slides} slide(s) (its '#' "
+                f"headings, adjusted by its '> adjust slide count' lines) but the counter "
                 f"reached {self.slide_counter}. A slide a template builds from a "
                 "hook passes counted=False to new_slide; a heading slide swallowed "
                 "by an unclosed fence is never built."

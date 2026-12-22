@@ -117,7 +117,7 @@ def _assert_fonts_available(fonts: set[str]) -> None:
         names = ", ".join(bundled)
         raise ValueError(
             f"Font(s) not loaded: {names}. mate includes them and loads the ones "
-            f"a deck asks for: write fonts: [{names}] in the front matter, or "
+            f"a presentation asks for: write fonts: [{names}] in the front matter, or "
             f"fonts = {bundled} in the template class that uses them."
         )
     if missing:
