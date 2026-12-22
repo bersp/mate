@@ -322,4 +322,3 @@ talk"), write a template next to the deck: read
 - Every table row opens with `|`, and an empty cell is `| |`.
 - A title too long for its region is set smaller than its neighbours: shorten
   it, or move the second half to `##`.
-- `x^top` prints the word "top"; a transpose is `x^tack.b`.

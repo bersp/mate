@@ -106,15 +106,18 @@ def _preamble() -> str:
     """Return the block at the top of every measure and render document,
     ahead of the page setup.
 
-    A set rule giving all text lining figures, a show rule that keeps an
-    inline equation on one line, a show rule setting every equation in the
-    ``math.font`` config value, the show rule of
-    :func:`_inline_code_font_rule`, then the ``typst.preamble`` config value,
-    whose imports and definitions are visible to all markup and whose rules
-    override the ones above.
+    ``__top_left`` is the alignment every ``place`` takes: the name ``top``
+    written inside a ``#context`` replaces the math symbol ``top`` in all the
+    content of that context. The rest is a set rule giving all text lining
+    figures, a show rule that keeps an inline equation on one line, a show
+    rule setting every equation in the ``math.font`` config value, the show
+    rule of :func:`_inline_code_font_rule`, then the ``typst.preamble`` config
+    value, whose imports and definitions are visible to all markup and whose
+    rules override the ones above.
     """
     text = str(config.get("typst.preamble"))
     return (
+        "#let __top_left = top + left\n"
         '#set text(number-type: "lining")\n'
         "#show math.equation.where(block: false): box\n"
         + f'#show math.equation: set text(font: "{config.get("math.font")}")\n'
@@ -1024,7 +1027,7 @@ def _place_line(el: Element, body: str, canvas: tuple[float, float] | None) -> s
     # ``"top-left"`` is the only anchor with both multipliers zero
     # (h_mul == 0 and (1 - v_mul) == 0); skip the contextual measure.
     if h_mul == 0 and v_mul == 1:
-        line = f"#place(top + left, dx: {dx_const}cm, dy: {dy_const}cm, " f"[{body}])"
+        line = f"#place(__top_left, dx: {dx_const}cm, dy: {dy_const}cm, " f"[{body}])"
     else:
         dx_expr = f"{dx_const}cm"
         if h_mul != 0:
@@ -1038,7 +1041,7 @@ def _place_line(el: Element, body: str, canvas: tuple[float, float] | None) -> s
             "#context { "
             f"let __b = [{body}]; "
             "let __s = measure(__b); "
-            f"place(top + left, dx: {dx_expr}, dy: {dy_expr}, __b) "
+            f"place(__top_left, dx: {dx_expr}, dy: {dy_expr}, __b) "
             "}"
         )
     return line
