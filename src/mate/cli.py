@@ -17,7 +17,7 @@ from importlib.metadata import distribution
 from pathlib import Path
 
 from . import Presentation, __all__ as api_names, config
-from .backends.typst import _available_font_families
+from .backends.typst import _available_font_families, _bundled_font_families
 from .backends.typst.markup import TypstError
 from .core.authoring import eval_call
 from .core.template import python_block_line
@@ -230,7 +230,14 @@ def _print_info(source_path: Path | None) -> None:
         [f"{name}: {region!r}" for name, region in presentation.layout.regions.items()],
     )
 
-    _print_section("FONTS", _wrapped(sorted(_available_font_families())))
+    loaded = _available_font_families()
+    _print_section(
+        "FONTS",
+        ["loaded:"]
+        + [f"  {line}" for line in _wrapped(sorted(loaded))]
+        + ["included in mate, loaded once named in 'fonts':"]
+        + [f"  {line}" for line in _wrapped(sorted(_bundled_font_families() - loaded))],
+    )
     _print_section("API NAMES", _wrapped(list(api_names)))
 
 

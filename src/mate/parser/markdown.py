@@ -338,11 +338,11 @@ def _build_frontmatter(data: dict) -> FrontMatter:
     """Validate the raw YAML mapping and fold it into a :class:`FrontMatter`."""
     if not isinstance(data, dict):
         raise ValueError("Front matter must be a YAML mapping")
-    unknown = set(data) - {"templates", "config", "colors", "font_paths"}
+    unknown = set(data) - {"templates", "config", "colors", "fonts", "font_paths"}
     if unknown:
         raise ValueError(
             f"Unknown front matter section(s): {sorted(unknown, key=str)}. "
-            "Allowed: templates, config, colors, font_paths."
+            "Allowed: templates, config, colors, fonts, font_paths."
         )
     colors = _frontmatter_section(
         data,
@@ -369,6 +369,9 @@ def _build_frontmatter(data: dict) -> FrontMatter:
             "config: {title.fontsize: 15}",
         ),
         colors=colors,
+        fonts=_frontmatter_section(
+            data, "fonts", list, "a list of font families", "fonts: [Lato]"
+        ),
         font_paths=_frontmatter_section(
             data,
             "font_paths",

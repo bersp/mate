@@ -2,7 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..backends.typst import DOCUMENT_SUFFIXES, check_output_suffix
+from ..backends.typst import (
+    DOCUMENT_SUFFIXES,
+    _bundled_font_directory,
+    _bundled_font_families,
+    check_output_suffix,
+)
 from ..backends.typst import TypstRenderer as _Renderer
 from ..composition.checks import (
     Collision,
@@ -62,6 +67,7 @@ class Presentation(PresentationTemplateBase):
             config.set("slide.width", float(width))
         if height is not None:
             config.set("slide.height", float(height))
+        self._load_fonts()
         super().__init__()
         self.width: float = config.slide_width
         self.height: float = config.slide_height
@@ -69,6 +75,33 @@ class Presentation(PresentationTemplateBase):
         self.current_slide: Slide | None = None
         self.slide_counter: int = 0
         self._renderer = _Renderer()
+
+    def _load_fonts(self) -> None:
+        """Add to ``config.fonts`` the bundled families the presentation names.
+
+        They are the ``fonts`` of its templates, the ``fonts`` of its front
+        matter, and the bundled ones its front matter gives to a font key of
+        ``config`` (``text.font``, ``table.header_font``). A name in a
+        ``fonts`` list that is not a bundled family raises
+        :class:`ValueError`.
+        """
+        declared = [*self._declared_fonts(), *self._frontmatter.fonts]
+        unknown = [name for name in declared if _bundled_font_directory(name) is None]
+        if unknown:
+            raise ValueError(
+                f"'fonts' lists families that mate does not include: "
+                f"{', '.join(unknown)}. A font of your own goes in 'font_paths', and "
+                f"the ones built into Typst need no entry. Families included: "
+                f"{', '.join(sorted(_bundled_font_families()))}."
+            )
+        from_config = [
+            value
+            for key, value in self._frontmatter.config.items()
+            if key.endswith("font")
+            and isinstance(value, str)
+            and _bundled_font_directory(value) is not None
+        ]
+        config.fonts = list(dict.fromkeys([*config.fonts, *declared, *from_config]))
 
     def new_slide(
         self,

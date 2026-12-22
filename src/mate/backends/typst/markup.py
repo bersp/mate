@@ -74,14 +74,32 @@ def _format_typst_error(markup: str | None, diagnostics: str) -> str:
     return f"Typst rejected this markup:\n\n{markup}\n\nTypst error: {diagnostics}"
 
 
-# Font directory bundled with the package, always on the Typst font path.
+# Font families bundled with the package, one directory per family, named as the
+# family without its spaces.
 _FONTS_DIR = Path(__file__).resolve().parent.parent.parent / "fonts"
 
 
+@cache
+def _bundled_font_directories() -> dict[str, str]:
+    """Return the path of each directory of ``fonts/`` by its lowercase name."""
+    return {
+        entry.name.lower(): str(entry)
+        for entry in _FONTS_DIR.iterdir()
+        if entry.is_dir()
+    }
+
+
+def _bundled_font_directory(family: str) -> str | None:
+    """Return the directory of ``fonts/`` holding ``family``, ``None`` for a
+    family that is not bundled. The case is ignored, as in Typst's lookup."""
+    return _bundled_font_directories().get(family.replace(" ", "").lower())
+
+
 def _font_paths() -> list[str]:
-    """Font directories handed to Typst: the project ``fonts/`` dir then
-    every extra directory in ``config.font_paths``."""
-    return [str(_FONTS_DIR), *config.font_paths]
+    """Font directories handed to Typst: the one of each family in
+    ``config.fonts``, then every extra directory in ``config.font_paths``."""
+    bundled = dict.fromkeys(_bundled_font_directory(name) for name in config.fonts)
+    return [*bundled, *config.font_paths]
 
 
 def _preamble() -> str:

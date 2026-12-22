@@ -309,6 +309,9 @@ class Config:
     def __init__(self) -> None:
         self.colors: Colors = Colors()
         self.templates: list[str] = []
+        # Families of the ``fonts/`` directory that Typst is given.
+        self.fonts: list[str] = ["Libertinus Math"]
+        # Extra directories of font files, given to Typst whole.
         self.font_paths: list[str] = []
         self._defaults: dict[str, object] = dict(_DEFAULTS)
 

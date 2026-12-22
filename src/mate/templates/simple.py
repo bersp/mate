@@ -13,6 +13,8 @@ from ..elements.text import Text
 
 
 class PresentationTemplate(PresentationTemplateBase):
+    fonts = ["Lato"]
+
     def setup(self) -> None:
         font = "Lato"
         config.set_multiple(

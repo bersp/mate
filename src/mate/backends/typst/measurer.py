@@ -20,8 +20,10 @@ from ...elements.image import Image
 from ...elements.text import Text
 from ...elements.video import Video
 from .markup import (
+    _FONTS_DIR,
     TypstError,
     _bare,
+    _bundled_font_directory,
     _font_paths,
     _format_typst_error,
     _leaf_markup,
@@ -91,16 +93,35 @@ def _available_font_families() -> frozenset[str]:
     return families
 
 
+def _bundled_font_families() -> frozenset[str]:
+    """Family names of every font file in ``fonts/``, loaded or not."""
+    enumerated = typst.Fonts(
+        include_system_fonts=False,
+        include_embedded_fonts=False,
+        font_paths=[str(_FONTS_DIR)],
+    )
+    return frozenset(enumerated.families())
+
+
 def _assert_fonts_available(fonts: set[str]) -> None:
     """Raise if any of ``fonts`` is not a resolvable family.
 
-    Matching is case-insensitive, like Typst's font lookup.
+    Matching is case-insensitive, like Typst's font lookup. A bundled family
+    that is not loaded gets a message with the line that loads it.
     """
     families = _available_font_families()
     available_lower = {f.lower() for f in families}
     missing = sorted(f for f in fonts if f.lower() not in available_lower)
+    bundled = [f for f in missing if _bundled_font_directory(f) is not None]
+    if bundled:
+        names = ", ".join(bundled)
+        raise ValueError(
+            f"Font(s) not loaded: {names}. mate includes them and loads the ones "
+            f"a deck asks for: write fonts: [{names}] in the front matter, or "
+            f"fonts = {bundled} in the template class that uses them."
+        )
     if missing:
-        available = ", ".join(sorted(families))
+        available = ", ".join(sorted(families | _bundled_font_families()))
         raise ValueError(
             f"Font(s) not found: {missing}. Add the directory holding the font "
             f"file(s) to config.font_paths (or the front-matter 'font_paths:' "

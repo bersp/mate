@@ -239,6 +239,10 @@ class PresentationTemplateBase:
         "adjust_slide_count": "add a delta to the slide counter",
     }
 
+    # The bundled font families this class uses. A template declares its own;
+    # Typst is given the declarations of the whole template stack.
+    fonts: list[str] = []
+
     # --- Internals ----------------------------------------------------------
     def __init__(self) -> None:
         self.bullet_symbols: dict[str, BulletSymbolBuilder] = dict(
@@ -843,6 +847,14 @@ class PresentationTemplateBase:
         for klass in reversed(cls.__mro__):
             declared.update(klass.__dict__.get("directive_properties", {}))
         return declared
+
+    @classmethod
+    def _declared_fonts(cls) -> list[str]:
+        """Return the ``fonts`` of every class in the MRO, each family once."""
+        declared: dict[str, None] = {}
+        for klass in cls.__mro__:
+            declared.update(dict.fromkeys(klass.__dict__.get("fonts", [])))
+        return list(declared)
 
     def run_directive(self, directive: Directive) -> None:
         """Hand a ``#>`` directive to :meth:`on_directive` after checking its
