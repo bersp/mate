@@ -23,7 +23,7 @@ def stage(x, label, color):
 
 
 step = BOX_WIDTH + GAP
-stages = [("slides.md", "gray"), ("mate", "red"), ("Typst", "yellow"), ("slides.pdf", "gray")]
+stages = [("slides.md", "gray"), ("mate", "accent1"), ("Typst", "accent2"), ("slides.pdf", "gray")]
 left = -1.5 * step
 
 for index, (label, color) in enumerate(stages):

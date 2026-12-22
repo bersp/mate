@@ -6,7 +6,7 @@ BOX_WIDTH = 3.4
 BOX_HEIGHT = 1.2
 GAP = 1.4
 
-stages = [("slides.md", "gray"), ("mate", "red"), ("slides.pdf", "gray")]
+stages = [("slides.md", "gray"), ("mate", "accent1"), ("slides.pdf", "gray")]
 step = BOX_WIDTH + GAP
 left = -step
 

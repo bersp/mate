@@ -27,7 +27,7 @@ def stage(x, y, label, color, key=None):
     fig.add(Text(label, pos=(x, y), anchor="center", fill_color=color, id=key))
 
 
-stages = [("slides.md", "gray"), ("mate", "red"), ("slides.pdf", "gray")]
+stages = [("slides.md", "gray"), ("mate", "accent1"), ("slides.pdf", "gray")]
 left = -STEP
 
 for index, (label, color) in enumerate(stages):
@@ -43,7 +43,7 @@ for index, (label, color) in enumerate(stages):
             )
         )
 
-stage(0, -DROP, "Typst", "yellow", key="typst")
+stage(0, -DROP, "Typst", "accent2", key="typst")
 fig.add(
     Arrow(
         (0, -BOX_HEIGHT / 2 - 0.2),

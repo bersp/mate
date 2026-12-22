@@ -1,8 +1,10 @@
 ---
-templates: [card]
+templates: [flow]
+config:
+  cover.logos.height: 1.05
 colors:
-  accent1: "#b4553c"
-  accent2: "#b8891a"
+  accent1: "#b5563a"
+  accent2: "#c18a2d"
 ---
 
 #>
@@ -74,13 +76,13 @@ A template sets the fonts, colours, background, cover and titles, and can add co
 
 ```text : fontsize=9
 ---
-templates: [card]
+templates: [flow]
 ---
 ```
 
-These slides use `card`, which lives in `card.py` next to the Markdown. Change that name and the whole deck changes its look.
+These slides use `flow`, one of the built-in templates. Change that name and the whole deck changes its look.
 
-You can also use more than one, like `templates: [card, simple]`, to mix features from different templates. If two of them change the same thing, the first one in the list is used.
+You can also use more than one, like `templates: [flow, simple]`, to mix features from different templates. If two of them change the same thing, the first one in the list is used.
 
 # Styling text and math
 This is some [styled text][color="accent1"].||
@@ -101,7 +103,7 @@ $$
 
 Markdown's link syntax carries the styling, with the properties in the second pair of brackets:
 
-- `[in red][color="red"]` gives you [in red][color="accent1"],
+- `[in red][color="red"]` gives you [in red][color="red"],
 - `[smaller][fontsize=8]` gives you [smaller][fontsize=8],
 - `[spaced out][letter_spacing=0.15]` gives you [spaced out][letter_spacing=0.15].
  
@@ -159,7 +161,7 @@ So far everything went into `content`, the region under the title, each new bloc
 # Two columns in one line
 
 > grid : [["text", "fig"]], hgap=0.6, width_ratios=[1, 1.2]
-> region : "text"
+> region : "text", anchor="center-left"
 
 `> grid` cuts the active region into named cells, and every cell becomes a region of its own.
 
@@ -173,7 +175,7 @@ So far everything went into `content`, the region under the title, each new bloc
 # Two columns in one line
 ```text : title="two-columns.md", fontsize=9
 > grid : [["text", "fig"]], hgap=0.6, width_ratios=[1, 1.2]
-> region : "text"
+> region : "text", anchor="center-left"
 
 Everything written here lands in the left cell.
 
@@ -247,7 +249,7 @@ A paragraph, an image, a figure, a code block and a shape are the same kind of t
 keeps only a piece of the image.
 
 > region : "fig", anchor="center"
-> add image : "figures/logo.png", height="80%", crop=(0, 0, 0.249, 1)
+> add image : "figures/logo.png", height="80%", crop=(0, 0, 0.245, 1)
 
 #>
 > section: Step by step
@@ -288,7 +290,7 @@ This paragraph holds [one tagged span][id="first"] and [a second one][id="second
 shows a window of a tagged image.
 
 > add image : "figures/logo.png", width="100%", id="mark", region="fig"
-> mask image : "mark", x=0.27, y=0, width=0.73, height=1
+> mask image : "mark", x=0.28, y=0, width=0.72, height=1
 
 > pause
 
@@ -417,10 +419,12 @@ for i, name in enumerate(["accent1", "accent2", "dark_gray"]):
 
 ```text : title="example_deck.md", fontsize=8
 ---
-templates: [card]
+templates: [flow]
+config:
+  cover.logos.height: 1.05
 colors:
-  accent1: "#b4553c"
-  accent2: "#b8891a"
+  accent1: "#b5563a"
+  accent2: "#c18a2d"
 ---
 ```
 
@@ -428,7 +432,7 @@ colors:
 
 The front matter of this file.
 
-- `templates` picks the look, the `card` file next to this one.
+- `templates` picks the look, here the built-in `flow`.
 - `config` overrides any configuration key.
 - `colors` adds palette entries or re-tints the existing ones by name.
 
