@@ -22,7 +22,7 @@ colors:
 
 A deck is a single Markdown file. `mate` reads that file and hands the typesetting over to the backend (only Typst right now).
 
-These slides are made with mate. The source is `examples/example_deck/example_deck.md`, if you want to see how any of them is written.
+These slides are made with mate. The source is `examples/demo/demo.md`, if you want to see how any of them is written.
 
 > vspace : 1.0
 > add mate figure : "figures/pipeline.py", align="center"
@@ -44,7 +44,7 @@ integral_0^oo e^(-x^2) dif x = sqrt(pi) / 2
 $$
 
 # Paragraphs, lists and math
-```text : title="example_deck.md", fontsize=8
+```text : title="demo.md", fontsize=8
 # Paragraphs, lists and math
 
 You can write regular paragraphs.
@@ -63,7 +63,7 @@ $$ integral_0^oo e^(-x^2) dif x = sqrt(pi) / 2 $$
 That file, as it stands, builds with:
 
 ```bash
-mate example_deck.md
+mate demo.md
 ```
 
 > vspace : 0.6
@@ -395,7 +395,7 @@ An element built with `set_hidden(True)` holds its box and draws nothing. `> rev
 
 A `python mate` block runs in the deck, with `self` bound to the presentation:
 
-```text : title="example_deck.md", fontsize=9
+```text : title="demo.md", fontsize=9
 for i, name in enumerate(["accent1", "accent2", "dark_gray"]):
     x = -4.6 + i * 4.6
     self.add_element(Circle(0.5, pos=(x, -2.1), fill_color=name))
@@ -417,7 +417,7 @@ for i, name in enumerate(["accent1", "accent2", "dark_gray"]):
 > grid : [["src", "text"]], hgap=0.6, width_ratios=[1.15, 1]
 > region : "src"
 
-```text : title="example_deck.md", fontsize=8
+```text : title="demo.md", fontsize=8
 ---
 templates: [flow]
 config:
@@ -460,10 +460,10 @@ A second take, rewritten by hand. This slide and the one before carry the same n
 
 > vspace : 0.5
 
-- `mate --info example_deck.md` lists what this deck can name: the templates, every config key with its value, the palette, the commands, the regions and the fonts that resolve.
-- `mate example_deck.md --out build` writes the output to `build/`.
-- `mate example_deck.md --png` writes one PNG per page.
-- `mate example_deck.md --warn` builds with every check on: regions that overflow, boxes that collide and widow lines (useful for letting an LLM check a deck without looking at every slide).
+- `mate --info demo.md` lists what this deck can name: the templates, every config key with its value, the palette, the commands, the regions and the fonts that resolve.
+- `mate demo.md --out build` writes the output to `build/`.
+- `mate demo.md --png` writes one PNG per page.
+- `mate demo.md --warn` builds with every check on: regions that overflow, boxes that collide and widow lines (useful for letting an LLM check a deck without looking at every slide).
 - `mate --llm-docs` prints the docs written for LLMs.
 
 #
