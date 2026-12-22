@@ -30,7 +30,7 @@ from .parser import (
     inlines_to_markdown,
     parse_markdown,
 )
-from .templates import built_in_templates
+from .templates import template_descriptions
 
 _LLM_DOCS = Path(__file__).resolve().parent / "docs" / "llm_docs.md"
 _PYPI_URL = "https://pypi.org/pypi/yerba/json"
@@ -177,12 +177,12 @@ def _print_info(source_path: Path | None) -> None:
     )
     print(f"mate ({scope})")
 
+    descriptions = template_descriptions()
+    width = max(len(name) for name in descriptions)
     _print_section(
         "TEMPLATES",
-        [
-            f"built-in: {', '.join(built_in_templates())}",
-            f"loaded: {', '.join(config.templates) or 'none'}",
-        ],
+        [f"{name:<{width}}  {text}".rstrip() for name, text in descriptions.items()]
+        + [f"loaded: {', '.join(config.templates) or 'none'}"],
     )
 
     values = config.items()

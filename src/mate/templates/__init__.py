@@ -53,3 +53,17 @@ def load_template(name: str) -> type:
 def built_in_templates() -> list[str]:
     """Return the names of the templates shipped under ``mate.templates``."""
     return sorted(module.name for module in pkgutil.iter_modules(__path__))
+
+
+def template_descriptions() -> dict[str, str]:
+    """Return the one-line description of each built-in template by its name.
+
+    It is the first line of the module's docstring after the ``Name template:``
+    that opens it, read from the file with no import.
+    """
+    descriptions = {}
+    for name in built_in_templates():
+        with (Path(__path__[0]) / f"{name}.py").open(encoding="utf-8") as file:
+            first_line = file.readline().strip().strip('"')
+        descriptions[name] = first_line.partition(": ")[2]
+    return descriptions

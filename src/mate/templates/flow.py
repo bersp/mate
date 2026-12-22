@@ -1,4 +1,4 @@
-"""Flow template.
+"""Flow template: Light page with flow lines at the bottom.
 
 Colours: full palette + ``flow.*`` (backdrop, cover_title, cover_accent,
 cover_author, streamline, streamline_dot).

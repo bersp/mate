@@ -1,4 +1,4 @@
-"""Simple template.
+"""Simple template: Plain white page.
 
 Fonts: Lato.
 Defines: ``add_title``.
