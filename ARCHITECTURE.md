@@ -358,7 +358,7 @@ One check per `warn.*` config key, each a `find_*` returning what it found and a
 
 A `Presentation` is built from Markdown with an optional leading `---` YAML front matter (`mate.parser.ir.FrontMatter`: `templates`, `config`, `colors`, `fonts`, `font_paths`). The driver assigns `config.templates` and `config.font_paths` (resolved relative to the Markdown file) before construction and passes the `FrontMatter` to `Presentation`. The value of a `#>` directive property is read by `_apply_directive_props`: a Python literal when it parses as one, a list when it is bracketed and no literal (`_unquoted_list` cuts `[Ana Perez, Bo Li]` at the commas outside a nested bracket pair and outside an item written whole in quotes, and each item is a literal or text), text otherwise. `PresentationTemplate.__init__` applies the front matter's `config`/`colors` after every template's `setup()` and before anything reads a value, so front-matter values take precedence over template values. Before that, `Presentation._load_fonts()` adds to `config.fonts` the declared families of the template stack, the ones in the front matter's `fonts`, and every bundled family its `config` gives to a key ending in `font`; a name in a `fonts` list that is not a bundled family raises.
 
-The preview deck of a built-in template is `examples/templates/<name>/<name>.md`, with its images in the `figures/` folder next to it.
+The preview deck of a built-in template is `examples/templates/<name>/<name>.md`, with its images in the `figures/` folder next to it. `.github/workflows/gallery.yml` builds them on each push to `main` that touches `src/` or `examples/templates/`, and publishes their PDFs and page images on GitHub Pages.
 
 ### Why a uniform tree
 

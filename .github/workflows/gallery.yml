@@ -1,0 +1,45 @@
+# Publishes the preview deck of every template on GitHub Pages: <name>.pdf and
+# one <name>-<page>.png per page.
+name: gallery
+
+on:
+  push:
+    branches: [main]
+    paths: ["examples/templates/**", "src/**", ".github/workflows/gallery.yml"]
+  workflow_dispatch:
+
+concurrency: gallery
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install .
+      - run: sudo apt-get update && sudo apt-get install -y imagemagick
+      - name: Build the decks
+        run: |
+          mkdir site
+          for folder in examples/templates/*/; do
+            deck="$(basename "$folder").md"
+            (cd "$folder" && mate "$deck" --out "$GITHUB_WORKSPACE/site")
+            (cd "$folder" && mate "$deck" --png --out "$GITHUB_WORKSPACE/site")
+          done
+      - name: Frame the images
+        run: mogrify -alpha set -bordercolor "#c4cad1" -border 2 -bordercolor none -border 14 site/*.png
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: github-pages
+    permissions:
+      pages: write
+      id-token: write
+    steps:
+      - uses: actions/deploy-pages@v5
