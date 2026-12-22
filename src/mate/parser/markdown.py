@@ -370,7 +370,7 @@ def _build_frontmatter(data: dict) -> FrontMatter:
         ),
         colors=colors,
         fonts=_frontmatter_section(
-            data, "fonts", list, "a list of font families", "fonts: [Lato]"
+            data, "fonts", list, "a list of font families", "fonts: [Young Serif]"
         ),
         font_paths=_frontmatter_section(
             data,

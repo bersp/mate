@@ -1,6 +1,6 @@
 """Simple template: Plain white page.
 
-Fonts: Lato.
+Fonts: Instrument Sans.
 Defines: ``add_title``.
 """
 
@@ -13,10 +13,10 @@ from ..elements.text import Text
 
 
 class PresentationTemplate(PresentationTemplateBase):
-    fonts = ["Lato"]
+    fonts = ["Instrument Sans"]
 
     def setup(self) -> None:
-        font = "Lato"
+        font = "Instrument Sans"
         config.set_multiple(
             {
                 "text.font": font,
@@ -29,7 +29,7 @@ class PresentationTemplate(PresentationTemplateBase):
                 "h5.font": font,
                 "h6.font": font,
                 "title.fontweight": 700,
-                "subtitle.fontweight": 300,
+                "subtitle.fontweight": "regular",
                 "subtitle.color": "black",
                 "list.bullet.symbols": ["square", "dash", "square_outline"],
                 "footer.show": False,
