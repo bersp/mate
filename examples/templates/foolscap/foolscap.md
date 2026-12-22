@@ -4,135 +4,143 @@ templates: [foolscap]
 
 #>
 > cover: True
-> title: The Tacoma Narrows Bridge, 1940
-> subtitle: The collapse of 7 November and the Federal Works Agency inquiry
-> author: ["Henrik Aasen", "Department of Civil Engineering"]
-> date: Structural Dynamics, week 9
+> title: Noether's theorem
+> subtitle: Symmetries and conserved quantities in classical mechanics
+> author: ["Marit Solberg", "Department of Physics"]
+> date: Analytical Mechanics, week 6
 
 #>
-> contents: ["Summary", "Timeline", "Findings", "Replacement"]
+> contents: ["The action", "The theorem", "Central forces", "Scope"]
 > title: Contents
 
 #>
-> section: Summary
-> subtitle: Opened to traffic on 1 July 1940, collapsed into Puget Sound on 7 November of the same year.
+> section: The action
+> subtitle: The equations of motion of a system come from one function, the Lagrangian.
 
-# The bridge
-## A suspension bridge between Tacoma and the Kitsap Peninsula, Washington
+# Hamilton's principle
 
-In 1940 its main span was the third longest in the world, behind the Golden
-Gate Bridge and the George Washington Bridge.
+The motion between two fixed configurations makes the action stationary:
 
-- Construction began on 23 November 1938 and took nineteen months.
-- It cost $6.4 million, paid by a PWA grant and an RFC loan.
-- Planners expected light traffic: the deck carried two lanes.
+$$
+S = integral_(t_1)^(t_2) L(q, dot(q), t) thin d t, quad quad delta S = 0
+$$
+
+This holds for every variation of the path when
+
+$$
+(d) / (d t) (partial L) / (partial dot(q)) = (partial L) / (partial q)
+$$
+
+- The Lagrangian of a particle in a potential is $L = 1/2 m dot(bold(r))^2 - V(bold(r))$.
+- A coordinate that $L$ does not contain has a constant momentum $p = partial L \/ partial dot(q)$.
+
+# Symmetries of the Lagrangian
+
+A transformation $q -> q + epsilon delta q$ is a symmetry when it leaves $L$ unchanged to first order in $epsilon$.
+
+- **Translations.** Particles that interact through their distances have the same $L$ after they all move by the same vector.
+- **Rotations.** A potential $V(r)$ depends only on the distance to the centre.
+  - A uniform field keeps only the rotations about its own axis.
+- **Time.** An isolated system has the same $L$ today and tomorrow.
 
 #>
-> numbers: [("2,800 ft", "main span between the towers"), ("5,939 ft", "total length"), ("39 ft", "width of the deck"), ("8 ft", "depth of the plate girders")]
+> section: The theorem
+> subtitle: Emmy Noether, Göttingen, 1918.
 
-# Moisseiff's design
+# Invariante Variationsprobleme
 
 > grid : [["text", "figures"]], hgap=0.8, width_ratios=[1.4, 1]
 > region : "text"
 
-- Clark Eldridge, the state engineer, drew a conventional bridge stiffened by trusses, at $11 million.
-- Leon Moisseiff argued from his theory of elastic distribution that the main cables absorb up to half of the static wind pressure.
-- The PWA approved nearly $6 million for his design on 23 June 1938.
+- Hilbert and Klein invited Noether to Göttingen in 1915, while they worked on the conservation of energy in general relativity.
+- Klein presented her paper to the Royal Society of Sciences on 26 July 1918.
+- It has two theorems. The first is the one used in mechanics.
 
 > region : "figures"
-> stat : "25 ft", "trusses in Eldridge's design"
+> stat : "1915", "Noether arrives in Göttingen"
 > vspace : 0.4
-> stat : "8 ft", "plate girders in Moisseiff's"
+> stat : "1918", "the paper is published"
 
-#>
-> section: Timeline
-> subtitle: The deck moved in the wind from the time it was built.
+# Proof
 
-# Galloping Gertie
+1. Under the transformation, the Lagrangian changes by
 
-A mild to moderate wind made alternate halves of the centre span rise and
-fall several feet, over intervals of four to five seconds.
+$$
+delta L = (partial L) / (partial q) delta q + (partial L) / (partial dot(q)) delta dot(q)
+$$
 
-- The workmen gave the bridge its nickname during construction.
-- The public felt the motion on the opening day, 1 July 1940.
-- At the time the mass of the bridge was considered sufficient to keep it sound.
+2. On a solution, the equation of motion replaces $partial L \/ partial q$, and the two terms are the derivative of a product:
 
-# Measures tried before the collapse
+$$
+delta L = (d) / (d t) ( (partial L) / (partial dot(q)) delta q )
+$$
 
-| Measure | Where | Result |
+3. For a symmetry $delta L = 0$, and the quantity in brackets is constant.
+
+# Symmetries and conserved quantities
+
+```markdown table : width="100%"
+| Symmetry | Conserved quantity | For one particle |
 |---|---|---|
-| Tie-down cables | girders to 50-ton blocks on shore | snapped shortly after installation |
-| Inclined cable stays | main cables to deck at mid-span | in place until the collapse, ineffective |
-| Hydraulic buffers | between towers and deck | seals damaged by sand-blasting |
+| Translation in space | linear momentum | $m dot(bold(r))$ |
+| Rotation | angular momentum | $bold(r) times m dot(bold(r))$ |
+| Translation in time | energy | $m dot(bold(r))^2 \/ 2 + V$ |
+```
 
-F. B. Farquharson's wind tunnel studies ended on 2 November 1940. They recommended deflector vanes along the girders, which were never fitted. [[fontsize=9, color="dark_gray"]]
-
-# The morning of 7 November 1940
-
-- **About 9:45 a.m.** Strong winds set the deck swaying from side to side.
-- A delivery truck tips over. Ruby Jacox, Arthur Hagen and Leonard Coatsworth leave their vehicles and reach the shore on foot.
-  - Coatsworth crawls 500 yards or more to the towers on hands and knees.
-- Traffic is stopped.
-- Howard Clifford, a photographer, walks out to rescue the dog left in Coatsworth's car and turns back when the span begins to break in the centre.
-- **About 11:00 a.m.** The main span falls into the strait.
+Energy needs a version of the proof in which $t$ also changes. [[fontsize=9, color="dark_gray"]]
 
 #>
-> section: Findings
-> subtitle: The board of engineers was Othmar Ammann, Theodore von Kármán and Glenn B. Woodruff.
+> section: Central forces
+> subtitle: Kepler found the law of areas in the observations of Mars by Tycho Brahe.
 
-# The three possible causes that the Federal Works Agency commission explored without drawing a definitive conclusion
+# Noether's theorem
+## Rotational symmetry and Kepler's second law
 
-1. Aerodynamic instability by self-induced vibrations in the structure.
-2. Eddy formations that might be periodic.
-3. Random effects of turbulence in the velocity of the wind.
+> grid : [["text", "diagram"]], hgap=0.6, width_ratios=[1.45, 1]
+> region : "text"
 
-From the report: "It is very improbable that the resonance with alternating vortices plays an important role in the oscillations of suspension bridges."
+Every continuous symmetry of the Lagrangian has a conserved quantity: [[fontsize=10]]
 
-# The torsional mode
+$$
+delta L = 0 quad ==> quad (d) / (d t) ( (partial L) / (partial dot(q)) delta q ) = 0
+$$
+
+For a planet, $L = 1/2 m dot(bold(r))^2 - V(r)$ is unchanged by rotations, $delta bold(r) = epsilon hat(bold(z)) times bold(r)$, and the conserved quantity is the angular momentum: [[fontsize=10]]
+
+$$
+(partial L) / (partial dot(bold(r))) dot (hat(bold(z)) times bold(r)) = hat(bold(z)) dot (bold(r) times m dot(bold(r))) = ell
+$$
+
+Hence $dot(A) = ell \/ 2m$: equal areas in equal times. [[fontsize=10]]
+
+> add mate figure : "figures/orbit.py", region="diagram", align="center"
+
+#>
+> numbers: [("60 times", "faster at perihelion than at aphelion"), ("0.59 au", "Halley's comet at perihelion"), ("35 au", "Halley's comet at aphelion"), ("75 yr", "period of its orbit")]
+
+# The orbit of the Earth
 
 > grid : [["text", "figures"]], hgap=0.8, width_ratios=[1.4, 1]
 > region : "text"
 
-- When the left side of the roadway went down the right side rose, with the centre line of the road motionless.
-- The mode had not been seen before that morning.
-- Suspender cables failed, their load passed to the adjacent ones, and those broke in turn.
+- At perihelion and at aphelion the velocity is perpendicular to $bold(r)$, and $ell = m r v$.
+- The Earth is 147.1 million km from the Sun in January and 152.1 million km in July.
+- The product $r v$ is the same at both ends, $4.46 times 10^15 thin "m"^2\/"s"$.
 
 > region : "figures"
-> stat : "42 mph", "steady wind, according to Farquharson"
+> stat : "30.3 km/s", "at perihelion, in January"
 > vspace : 0.4
-> stat : "0.2 Hz", "the destructive mode, 12 cycles a minute"
-
-# The textbook account
-
-Many physics textbooks explain the collapse as forced resonance,
-
-$$
-m dot.double(x) + c dot(x) + k x = F cos(omega t)
-$$
-
-driven by vortex shedding at the Strouhal frequency $f_s = S U \/ D$.
-
-With $D$ about 8 ft and $S = 0.20$, shedding at 42 mph was at about 1 Hz. The destructive mode was at 0.2 Hz, or 12 cycles a minute.
-
-# Resonance and flutter
-
-| | Forced resonance | Aeroelastic flutter |
-|---|---|---|
-| Periodic force | external, from shed vortices | self-induced by the motion of the deck |
-| Wind speed | shedding must match a natural frequency | any steady wind above about 35 mph |
-| Amplitude | self-limiting | grows without bound, negative damping |
-
-After K. Y. Billah and R. H. Scanlan, American Journal of Physics, 1991. [[fontsize=9, color="dark_gray"]]
+> stat : "29.3 km/s", "at aphelion, in July"
 
 #>
-> section: Replacement
+> section: Scope
 
-# The bridge of 1950
+# What the theorem does not cover
 
-1. Opened to traffic on 14 October 1950, ten years after the collapse.
-2. 5,979 ft long, 40 ft longer than the original.
-3. Built on the tower pedestals and cable anchorages of the 1940 bridge, with a deeper and heavier truss.
+- **Discrete symmetries.** A reflection has no infinitesimal version, and the proof does not apply to it.
+- **Friction.** The force $-b dot(x)$ has no potential, and energy is lost.
+- **Fields that change in time.** $L$ depends on $t$, and energy is not constant.
 
-### Other bridges
+### The second theorem
 
-The Bronx-Whitestone Bridge, of similar design, was reinforced with 14 ft steel trusses in 1943. Wind tunnel testing of designs was eventually made mandatory.
+It covers symmetries that depend on arbitrary functions, as in general relativity. They give identities between the equations of motion.
