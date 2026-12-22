@@ -10,8 +10,7 @@ colors:
 #>
 > cover: True
 > logos: figures/logo.png
-> title: Slides written in Markdown
-> subtitle: An introduction to mate
+> title: Introduction to mate
 > author: Bernardo L. Español
 > date: Today
 
@@ -20,7 +19,7 @@ colors:
 
 # From Markdown to PDF
 
-A deck is a single Markdown file. `mate` reads that file and hands the typesetting over to the backend (only Typst right now).
+A presentation is a text file written in Markdown. `mate` decides where everything goes, and Typst draws it.
 
 These slides are made with mate. The source is `examples/demo/demo.md`, if you want to see how any of them is written.
 
@@ -58,9 +57,9 @@ You can also write math using Typst:
 $$ integral_0^oo e^(-x^2) dif x = sqrt(pi) / 2 $$
 ```
 
-# Building the deck
+# Building the slides
 
-That file, as it stands, builds with:
+To build that file:
 
 ```bash
 mate demo.md
@@ -72,7 +71,7 @@ mate writes the PDF next to the source. [[color="dark_gray"]]
 
 # Templates
 
-A template sets the fonts, colours, background, cover and titles, and can add commands of its own. The deck picks it in the front matter:
+A template sets the fonts, colors, background, cover and titles, and can add commands of its own. You choose it in the front matter:
 
 ```text : fontsize=9
 ---
@@ -80,7 +79,7 @@ templates: [flow]
 ---
 ```
 
-These slides use `flow`, one of the built-in templates. Change that name and the whole deck changes its look.
+These slides use `flow`. To use another template, change the name.
 
 You can also use more than one, like `templates: [flow, simple]`, to mix features from different templates. If two of them change the same thing, the first one in the list is used.
 
@@ -113,7 +112,7 @@ A pair of brackets on its own applies to the whole block, which is how the equat
 
 # Adding an image
 
-The commands a deck can use come from its template, and you write them as `> command : arguments`. Some, like `add image`, are in the base template:
+The commands you can use come from the template, and you write them as `> command : arguments`. Some, like `add image`, are in the base template:
 
 > vspace : 0.5
 
@@ -124,6 +123,20 @@ The commands a deck can use come from its template, and you write them as `> com
 > vspace : 0.3
 
 The caption under a figure is an ordinary paragraph. [[fontsize=8, color="dark_gray", align="center"]]
+
+# Adding a video
+
+`add video` works like `add image`:
+
+> vspace : 0.3
+
+`> add video : "figures/wave.mp4", width="70%"`
+
+> vspace : 0.4
+> add video : "figures/wave.mp4", width="70%", align="center"
+> vspace : 0.3
+
+The video plays in the HTML version. The PDF shows its first frame. [[fontsize=8, color="dark_gray", align="center"]]
 
 # Code blocks
 
@@ -138,6 +151,28 @@ def relax(x, gamma=0.5, steps=100):
 ```
 
 Line numbers, a title bar, the colors, the width and the theme of every syntax role are options too. [[color="dark_gray", fontsize=9]]
+
+# Tables
+
+Tables work as usual, and the cells can have styled text and math:
+
+```text : fontsize=9
+| First column | Second column | Third column |
+|--------------|---------------|--------------|
+| Some text    | **Bold text** | $a + b$      |
+| Some text    | _Italic text_ | $a - b$      |
+| Some text    | `Code`        | $a = b$      |
+```
+
+> vspace : 0.3
+
+```markdown table : align="center"
+| First column | Second column | Third column |
+|--------------|---------------|--------------|
+| Some text    | **Bold text** | $a + b$      |
+| Some text    | _Italic text_ | $a - b$      |
+| Some text    | `Code`        | $a = b$      |
+```
 
 #>
 > section: Layout
@@ -216,7 +251,7 @@ One caption running under both columns. [[color="dark_gray", fontsize=9]]
 
 # Leaving the stack
 
-With `floating=True` the image leaves the stack: it sits where `pos` puts it, and `anchor` picks which point of the image goes there, its centre by default. The mate logo in the corner, for example, comes from this line:
+With `floating=True` the image leaves the stack: it sits where `pos` puts it, and `anchor` picks which point of the image goes there, its center by default. The mate logo in the corner, for example, comes from this line:
 
 > vspace : 0.5
 
@@ -225,11 +260,11 @@ With `floating=True` the image leaves the stack: it sits where `pos` puts it, an
 > vspace : 0.5
 > add image : "figures/logo.png", width=3.4, floating=True, pos=(4.2, -2.48)
 
-Positions are in centimetres from the centre of the slide, with y pointing up. The slide is 16 × 9 cm by default.
+Positions are in centimeters from the center of the slide, with y pointing up. The slide is 16 × 9 cm by default.
 
 # Almost everything is an Element
 
-A paragraph, an image, a figure, a code block and a shape are the same kind of thing. Any of them can go in a region, float at a `pos`, take an `id` or a `z_order`, and so on.
+Paragraphs, images, figures, code blocks and shapes are all elements. Any of them can go in a region, have a fixed position or take an `id`.
 
 > add : Circle(0.55, pos=(-4.4, -1), fill_color="accent1")
 > add : Rectangle(1.7, 1.1, pos=(-1.4, -1), corner_radius=0.15, fill_color="accent2")
@@ -281,6 +316,20 @@ This paragraph holds [one tagged span][id="first"] and [a second one][id="second
 > modify : "second", color="accent2", weight="bold"
 > modify : "first", color="dark_gray", weight="regular"
 
+# Animating an element
+
+`> animate` is like `> modify`, but the change is animated in the HTML version. The PDF shows how it ends.
+
+> vspace : 0.4
+
+`> animate : "ball", shift=(9, 0), color="accent2", duration=1`
+
+> add : Circle(0.55, pos=(-4.5, -1.6), fill_color="accent1", id="ball")
+
+> pause
+
+> animate : "ball", shift=(9, 0), color="accent2", duration=1
+
 # Masking an image
 
 > grid : [["text", "fig"]], hgap=0.6, width_ratios=[1, 1], anchors={"text": "center-left", "fig": "center"}
@@ -306,7 +355,7 @@ brings it back.
 A `markdown fragment` fence takes a whole run of content and treats it as one block. Give it an `id` to point at it later, a `region` to send it somewhere else, or any span property to restyle all of it at once. [[align="right"]]
 
 ```markdown fragment : region="side", color="accent1"
-This fragment went to the other column, in one colour.
+This fragment went to the other column, in one color.
 
 - including this list,
 - and this line.
@@ -344,7 +393,7 @@ An `alternate` block puts one variant per step in the same slot, as tall as the 
 
 # Mixing fragments and overwrites
 
-Everything so far can be mixed, and the layout holds. For example, a fragment reveals itself step by step and is then replaced all at once.
+All of this can be combined. For example, a fragment reveals itself step by step and is then replaced all at once.
 
 ```markdown fragment : id="steps"
 A fragment reveals itself gradually,
@@ -375,7 +424,7 @@ And one overwrite replaces the three of them, inside their box.
 
 > region : "text"
 
-The drawing that opened this deck came from a file like this one: a `Figure` built with the Python API and added with `> add mate figure`. The slide takes the elements themselves, not an image. Colour names from the deck work inside it, and `> modify` can change anything in it that has an id.
+The drawing at the beginning came from a file like this one: a `Figure` built with the Python API and added with `> add mate figure`. The slide takes the elements themselves, not an image. The color names of the presentation work inside it, and `> modify` can change anything in it that has an id.
 
 # A hidden layer in a figure
 
@@ -393,7 +442,7 @@ An element built with `set_hidden(True)` holds its box and draws nothing. `> rev
 
 # Shapes from a Python block
 
-A `python mate` block runs in the deck, with `self` bound to the presentation:
+A `python mate` block runs as part of the presentation, with `self` bound to it:
 
 ```text : title="demo.md", fontsize=9
 for i, name in enumerate(["accent1", "accent2", "dark_gray"]):
@@ -452,7 +501,7 @@ A first take on the idea.
 
 > vspace : 0.5
 
-A second take, rewritten by hand. This slide and the one before carry the same number, and the deck's total counts them once.
+A second take, rewritten by hand. This slide and the one before carry the same number, and the total counts them once.
 
 # From the command line
 
@@ -460,11 +509,12 @@ A second take, rewritten by hand. This slide and the one before carry the same n
 
 > vspace : 0.5
 
-- `mate --info demo.md` lists what this deck can name: the templates, every config key with its value, the palette, the commands, the regions and the fonts that resolve.
+- `mate --info demo.md` lists the templates, commands, regions, colors, fonts and config keys you can use.
 - `mate demo.md --out build` writes the output to `build/`.
 - `mate demo.md --png` writes one PNG per page.
-- `mate demo.md --warn` builds with every check on: regions that overflow, boxes that collide and widow lines (useful for letting an LLM check a deck without looking at every slide).
-- `mate --llm-docs` prints the docs written for LLMs.
+- `mate demo.md --html` writes an HTML file, with videos and animations.
+- `mate demo.md --warn` builds with every check on: regions that overflow, boxes that collide and widow lines (useful for letting an AI check the slides without looking at every slide).
+- `mate --skill` prints the guide for an AI that writes presentations.
 
 #
 
