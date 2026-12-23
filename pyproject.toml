@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yerba"
-version = "0.4.6"
+version = "0.5.0"
 description = "A Python application for creating presentations from plain text"
 readme = "README.md"
 license = "MIT"
