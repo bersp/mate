@@ -20,7 +20,7 @@
     <a href="https://github.com/bersp/mate/blob/main/LICENSE"><img src="https://img.shields.io/pypi/l/yerba" alt="License: MIT"></a>
 </p>
 
-`mate` is a Python application for creating presentations from plain text. The goal is to make good-looking presentations in a short time, and to be able to change any detail with a short, clean syntax (or at least that's the intention).
+`mate` is a Python application for creating presentations from plain text. You can make good-looking presentations in a short time, and change any detail with a clean and simple syntax (or at least that's the intention).
 
 Since the presentation is a text file, you can edit it with any editor, keep it in git, and read it without `mate`. The clean syntax also makes it easy to write slides with an AI.
 
@@ -39,7 +39,7 @@ To get started, you can [write the slides yourself](https://github.com/bersp/mat
 - It comes with a complete drawing API. The code is plain Python inside the presentation, so you can use loops, functions and your own data.
 - It supports videos and animations when exporting to HTML.
 - It is easy to make your own template, from scratch or based on one of the built-in ones.
-- It is very fast, even presentations with hundreds of pages compile in seconds.
+- It is very fast and lightweight. Presentations with hundreds of pages compile in seconds.
 - There is nothing else to install, not even LaTeX. Only videos need [ffmpeg](https://ffmpeg.org).
 
 ## Getting started
@@ -95,7 +95,7 @@ and build it:
 mate slides.md
 ```
 
-The PDF lands next to the source, as `slides.pdf`:
+This creates `slides.pdf` in the same folder:
 
 <p align="center">
     <a href="https://github.com/bersp/mate/blob/main/.github/assets/slides.pdf"><img src="https://raw.githubusercontent.com/bersp/mate/main/.github/assets/slides.png" alt="Pages of slides.pdf" width="100%"></a>
@@ -109,13 +109,13 @@ See the [docs](https://github.com/bersp/mate/blob/main/src/mate/docs/README.md) 
 
 ### Using an AI
 
-In a web chat, paste the link to this repository and ask for a presentation made with `mate`. The instructions for the AI are in [SKILL.md](https://raw.githubusercontent.com/bersp/mate/main/src/mate/.agents/skills/mate/SKILL.md).
+In a web chat, paste the link to this repository and ask for a presentation made with it. That should be enough for the AI to find everything it needs.
 
 If you use an agent on your computer (Claude Code or Codex, for example), install `mate` with `pip install yerba`, or ask the agent to do it, and then ask for the presentation.
 
-You can start from your notes, an outline or just a topic, and the instructions in SKILL.md tell the AI how to do the rest. After that you can ask for changes, like using another [template](https://github.com/bersp/mate/blob/main/examples/README.md) or making a new one for your talk.
+You can start from your notes, an outline or just a topic. `mate` has some tools made for the AI, and the instructions in [SKILL.md](https://raw.githubusercontent.com/bersp/mate/main/src/mate/.agents/skills/mate/SKILL.md) teach it how to use them. Once you have the presentation, you can ask for changes, like using another [template](https://github.com/bersp/mate/blob/main/examples/README.md) or making a new one for your talk.
 
-For example:
+The slides below were made with this prompt:
 
 > Make me a presentation of about 10 slides on how coffee gets from the plant to the cup, for a general audience. Make a template for it too, with colors, a background and a cover that feel like the subject.
 
@@ -131,4 +131,4 @@ The design is explained in [ARCHITECTURE.md](https://github.com/bersp/mate/blob/
 
 ## License
 
-MIT. The bundled fonts keep their own licenses (SIL OFL 1.1, under `fonts/`).
+MIT. The bundled fonts keep their own licenses (SIL OFL 1.1, under `src/mate/fonts/`).

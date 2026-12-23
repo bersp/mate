@@ -6,7 +6,7 @@
 mate slides.md
 ```
 
-The PDF lands next to the source, as `slides.pdf`. The other outputs and flags are under [Command line](#command-line).
+This creates `slides.pdf` in the same folder. The other outputs and flags are under [Command line](#command-line).
 
 ## Contents
 
@@ -1293,7 +1293,7 @@ self.add_element(Rectangle(1.2, 1.2, pos=(3, 0), fill_color="red").rotate(45))
 
 `mate --version` prints the installed version.
 
-`mate slides.md` builds `slides.pdf`. `mate slides.md --png` writes the pages as PNG images instead (`slides-1.png`, `slides-2.png`, ...). `mate slides.md --sheet` puts every page in a single image, `slides-sheet.png`, and `mate slides.md --html` writes `slides.html` (see [HTML output](#html-output)). They all land next to the presentation; `--out DIR` (or `-o DIR`) writes them in another directory.
+`mate slides.md` builds `slides.pdf`. `mate slides.md --png` writes the pages as PNG images instead (`slides-1.png`, `slides-2.png`, ...). `mate slides.md --sheet` puts every page in a single image, `slides-sheet.png`, and `mate slides.md --html` writes `slides.html` (see [HTML output](#html-output)). They are all saved in the same folder as the presentation. `--out DIR` (or `-o DIR`) writes them in another directory.
 
 `mate slides.md --warn` builds with three checks turned on. They only print warnings. `warn.overflow` reports a region holding more than fits in it. `warn.collisions` reports two drawn things that cross: a label over a line, two labels on top of each other. Lines, arcs and open arrow heads are compared by their strokes, circles and ellipses by their outline, a text against a shape by its glyphs, and everything else by its bounding box. A box inside another one (a label inside a shape, the slide background) is not a collision, and neither are two shapes that cross when none of them has an `id`. `warn.widows` reports a paragraph whose last line has `warn.widow_min_words` words or fewer (2 by default); a paragraph with a hard line break is skipped, and so is one narrower than half the slide, a grid column say, where rewording does not steer the wrap. Each check is also a configuration key; the front matter keeps one on for every build.
 
