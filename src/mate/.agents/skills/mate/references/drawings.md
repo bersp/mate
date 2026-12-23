@@ -181,7 +181,7 @@ fences in the presentation. A name a fence defines is visible, from the line
 after the fence on, to the arguments of a `>` command, the options of a fence
 and the properties of a span (`> vspace : gap`, `[word][color=accent]`).
 `> adjust slide count` is read before the presentation builds and takes a
-number.
+whole number.
 
 ````markdown
 ```python mate

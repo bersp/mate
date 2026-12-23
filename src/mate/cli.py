@@ -299,14 +299,17 @@ def _declared_slide_total(doc: ParsedDocument) -> int:
             if not (isinstance(block, MethodCall) and block.name == "adjust_slide_count"):
                 continue
             try:
-                total += eval_call(block.args, lambda delta: delta)
+                delta = eval_call(block.args, lambda delta: delta)
+                if not isinstance(delta, int):
+                    raise ValueError(f"got {delta!r}")
             except ValueError as exc:
                 error = ValueError(
-                    f"'> adjust slide count' takes a number, read before the "
-                    f"slides are built: {exc}"
+                    f"'> adjust slide count' takes a whole number, read "
+                    f"before the slides are built: {exc}"
                 )
                 error.deck_line = block.line
                 raise error from None
+            total += delta
     return total
 
 
