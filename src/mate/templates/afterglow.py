@@ -103,11 +103,11 @@ def _sweep_paint(arc: Arc) -> Gradient:
     # The conic's first stop sits a few degrees counterclockwise of the top,
     # out of reach of the round cap that opens the arc.
     lead = 8.0
-    start = 1 - lead / 360
-    end = max(0.0, start - abs(arc.sweep_angle) / 360)
+    start = lead / 360
+    end = min(1.0, start + abs(arc.sweep_angle) / 360)
     return Gradient.conic(
-        ("afterglow.ember", end),
         ("afterglow.amber", start),
+        ("afterglow.ember", end),
         center=(
             min(max((circle_center.x - left) / width, 0.0), 1.0),
             min(max((top - circle_center.y) / height, 0.0), 1.0),

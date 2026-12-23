@@ -201,7 +201,7 @@ class Gradient:
         center: tuple[float, float] = (0.5, 0.5),
         angle: float = 0.0,
     ) -> Gradient:
-        """Build a conic gradient sweeping counterclockwise around ``center``.
+        """Build a conic gradient sweeping clockwise around ``center``.
 
         The first stop points left at ``angle`` 0; ``angle`` degrees turn the
         gradient clockwise.

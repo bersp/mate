@@ -921,7 +921,7 @@ Gradient.radial("white", "blue", focal_center=(0.35, 0.35), focal_radius=0.05)
 Gradient.conic("red", "blue", "red", center=(0.5, 0.5), angle=90)
 ```
 
-`linear` runs at `angle` degrees (0 is left to right). `radial` grows from `center`, and `focal_center` and `focal_radius` move the circle where it shows its first color. `conic` sweeps around `center`, turned by `angle`. Centers and radii are fractions of the element's box.
+`linear` runs at `angle` degrees (0 is left to right). `radial` grows from `center`, and `focal_center` and `focal_radius` move the circle where it shows its first color. `conic` sweeps clockwise around `center`, turned by `angle`. Centers and radii are fractions of the element's box.
 
 ## Templates
 

@@ -83,8 +83,9 @@ Gradient.conic("red", "blue", "red", center=(0.5, 0.5), angle=90)
 
 Centres and radii are fractions of the element's box. A radial gradient shows
 its first stop on the circle of `focal_radius` around `focal_center`, which lies
-inside the gradient's own circle. A conic gradient sweeps around `center`,
-turned by `angle`; repeating the first stop at the end closes it without a seam.
+inside the gradient's own circle. A conic gradient sweeps clockwise around
+`center`, turned by `angle`; repeating the first stop at the end closes it
+without a seam.
 
 ## Placing
 

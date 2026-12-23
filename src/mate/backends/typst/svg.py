@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 # transform of every enclosing rotation and scale.
 _VIDEO_LABEL = 'data-typst-label="mate-video-'
 _VIDEO_GROUP = re.compile(
-    r'<g class="typst-group"(?: transform="[^"]*")? '
+    r'<g(?: transform="[^"]*")? '
     r'data-typst-label="mate-video-(\d+)">'
 )
 _GROUP_TAG = re.compile(r"<g\b[^>]*?(/?)>|</g>")
@@ -26,16 +26,17 @@ _PREVIEW_IMAGE = re.compile(
     r'width="([^"]*)" height="([^"]*)" preserveAspectRatio="none"/>'
 )
 # The group Typst writes for a placed block labelled `<mate-animation-K>`:
-# its transform is the translation that places the block on the page.
+# its transform is the translation that places the block on the page, written
+# without its y when that is 0.
 _ANIMATION_LABEL = 'data-typst-label="mate-animation-{label}"'
 _ANIMATION_GROUP = re.compile(
-    r'<g class="typst-group"(?: transform="matrix\(1 0 0 1 ([^ ]+) ([^)]+)\)")? '
+    r'<g(?: transform="translate\(([^ )]+)(?: ([^)]+))?\)")? '
     r'data-typst-label="mate-animation-\d+">'
 )
 # A container of definitions; Typst closes every page with a few, one per
 # kind (glyph symbols, clip paths, gradients, tilings, ...), each child
 # keyed by an id hashed from its content.
-_DEFINITIONS_OPEN = '<defs id="'
+_DEFINITIONS_OPEN = "<defs>"
 _DEFINITIONS_CLOSE = "</defs>"
 _DEFINITION_OPEN = re.compile(r'<([A-Za-z]+)\b[^>]*?\bid="([^"]*)"[^>]*?(/?)>')
 _EMBEDDED_IMAGE = re.compile(
