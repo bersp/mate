@@ -4,6 +4,7 @@ text, and the properties of a ``[...][...]`` markup span."""
 
 from __future__ import annotations
 
+import inspect
 from collections.abc import Callable
 from functools import cache
 from typing import Any
@@ -73,12 +74,17 @@ def eval_call(source: str, target: Callable) -> Any:
 
     ``source`` is spliced into a call expression, so it carries positional and
     keyword arguments alike (``"map", x=1``). The arguments are evaluated
-    first, then ``target`` runs on them: an exception ``target`` raises leaves
-    as it is.
+    first and checked against the signature of ``target``: a missing, extra or
+    unknown one raises :class:`ValueError` quoting ``source``. Then ``target``
+    runs on them, and an exception it raises leaves as it is.
     """
     args, kwargs = _evaluate(
         f"_arguments({source})",
         source,
         {"_arguments": lambda *args, **kwargs: (args, kwargs)},
     )
+    try:
+        inspect.signature(target).bind(*args, **kwargs)
+    except TypeError as exc:
+        raise ValueError(f"wrong arguments ({source}): {exc}") from None
     return target(*args, **kwargs)
